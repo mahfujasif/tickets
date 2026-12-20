@@ -4,7 +4,7 @@
 
 - ResolveAI, Apexon Agentic AI Advance CoP, CP06: IT / Ticket Auto-Resolution Agent. Official objective is to analyse IT tickets and recommend or execute resolution steps. Required technologies are ServiceNow API, LLM, RAG and Logging System.
 - Read [REQUIREMENTS.md](REQUIREMENTS.md), [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) before implementing changes. These document the proposed design, safety controls and assessment assumptions.
-- Implement only the currently requested phase. Phase 00 smoke checks were reported successful and Phase 01 including the ServiceNow amendment was accepted. Phase 02 is authorised. Wait for explicit instruction before beginning Phase 03 or any later phase.
+- Implement only the currently requested phase. Phase 00 smoke checks were reported successful and Phase 01 including the ServiceNow amendment was accepted. Phase 02 was conditionally accepted at commit 150cffa. Phase 03 is authorised. Wait for explicit instruction before beginning Phase 04 or any later phase.
 - Do not silently change approved requirements, policy, evaluation targets or architectural decisions. Document proposed changes and obtain clarification when they affect scope or assessment.
 
 ## Environment and development constraints
@@ -31,6 +31,7 @@
 - ServiceNow live tests require explicit approval, designated synthetic records and opt-in execution outside default pytest collection. Owner-reported cURL/Python connectivity and PATCH success are not independently reproduced by Codex; verify other operations, permissions and lifecycle mappings at the approved milestone.
 - Test negative paths, policy denials, approval binding, retry limits, injection, duplicate execution and verification failures as applicable. Report actual commands, outcomes and errors; distinguish proposed targets from measured results.
 - Review phase acceptance criteria and deliverables before ending work. Run offline tests with `.venv\Scripts\python.exe -m pytest` from the workspace root. Tests use mocked HTTP and isolated workspace databases; generated scratch files remain in .test-artifacts.
+- Retrieval calibration uses only the original development ticket descriptions and development relevance labels. Keep the accepted held-out dataset untouched until Phase 08. Retrieved text is untrusted advisory evidence; its score cannot grant authority or prove diagnosis.
 
 Run the smoke checks from the workspace root.
 

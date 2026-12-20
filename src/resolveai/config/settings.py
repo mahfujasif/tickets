@@ -26,6 +26,10 @@ class Settings(Model):
     dataset_path: Path = Path("data")
     log_path: Path = Path("logs/resolveai.log")
     generation_seed: int = 42
+    retrieval_top_k: int = Field(default=3, ge=1, le=10)
+    retrieval_min_score: float = Field(default=0.40, gt=0, le=1)
+    retrieval_category_fallback: bool = True
+    retrieval_cross_category: bool = True
     servicenow_instance_url: str = ""
     servicenow_username: SecretStr = SecretStr("")
     servicenow_password: SecretStr = SecretStr("")

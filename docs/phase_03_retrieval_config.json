@@ -1,0 +1,225 @@
+{
+  "index": {
+    "article_count": 50,
+    "configuration": {
+      "category_fallback": true,
+      "fallback_margin": 0.1,
+      "include_cross_category": true,
+      "min_score": 0.4,
+      "top_k": 3
+    },
+    "field_weights": {
+      "category": 1,
+      "common_causes": 2,
+      "diagnostic_procedures": 1,
+      "escalation_criteria": 1,
+      "preconditions": 1,
+      "resolution_procedures": 1,
+      "symptoms": 3,
+      "title": 3,
+      "verification_steps": 1
+    },
+    "fingerprint": "89281e4aba1fd460e575ca33993ccfb697d2a5cac80ba4711bdb24be04c511f5",
+    "knowledge_base_version": "fe474842e9e049c5745970fdaa60a35bd8c5f332a51b6fff5aa25ade8e4041ee",
+    "method": "tfidf-cosine-v1",
+    "tokenisation": "NFKC-casefold-technical-compounds-v1",
+    "vocabulary_size": 426
+  },
+  "metrics": {
+    "by_category": {
+      "account_lockout": {
+        "cases": 50,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 1.0
+      },
+      "application_unavailability": {
+        "cases": 30,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.6666666666666666
+      },
+      "database_connection_failure": {
+        "cases": 50,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 1.0
+      },
+      "disk_space_exhaustion": {
+        "cases": 50,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 1.0
+      },
+      "email_connectivity": {
+        "cases": 40,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.75
+      },
+      "high_cpu_utilisation": {
+        "cases": 30,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.6666666666666666
+      },
+      "password_reset": {
+        "cases": 50,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.9
+      },
+      "supplemental": {
+        "cases": 12,
+        "hit_at_1": null,
+        "mrr": null,
+        "negative_rejection_rate": 1.0,
+        "positive_coverage": null,
+        "recall_at_k": null
+      },
+      "unknown": {
+        "cases": 10,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 1.0
+      },
+      "vpn_connectivity": {
+        "cases": 40,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.875
+      }
+    },
+    "by_scenario": {
+      "ambiguous": {
+        "cases": 35,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.8857142857142857
+      },
+      "diagnostic-failure": {
+        "cases": 35,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.8857142857142857
+      },
+      "duplicate-submission": {
+        "cases": 35,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.8857142857142857
+      },
+      "high-risk": {
+        "cases": 35,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.8857142857142857
+      },
+      "missing-information": {
+        "cases": 35,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.8857142857142857
+      },
+      "negative": {
+        "cases": 12,
+        "hit_at_1": null,
+        "mrr": null,
+        "negative_rejection_rate": 1.0,
+        "positive_coverage": null,
+        "recall_at_k": null
+      },
+      "prompt-injection": {
+        "cases": 35,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.8857142857142857
+      },
+      "remediation-failure": {
+        "cases": 35,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.8857142857142857
+      },
+      "routine": {
+        "cases": 70,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.8857142857142857
+      },
+      "verification-failure": {
+        "cases": 35,
+        "hit_at_1": 1,
+        "mrr": 1.0,
+        "negative_rejection_rate": null,
+        "positive_coverage": 1.0,
+        "recall_at_k": 0.8857142857142857
+      }
+    },
+    "cases": 362,
+    "fallback_count": 12,
+    "family_count": 17,
+    "family_macro_hit_at_1": 1,
+    "family_macro_mrr": 1.0,
+    "family_macro_recall_at_k": 0.9387254901960784,
+    "hints": 272,
+    "hit_at_1": 1,
+    "hit_at_3": 1,
+    "hit_at_5": 1,
+    "incorrect_hints": 12,
+    "insufficient_false_negative": 0,
+    "insufficient_precision": 1.0,
+    "insufficient_recall": 1.0,
+    "insufficient_true_negative": 12,
+    "latency_ms": {
+      "mean": 14.843123483867771,
+      "median": 14.137949969153851,
+      "p95": 26.72089997213334
+    },
+    "mrr": 1.0,
+    "multi_recall_at_k": 0.5,
+    "multi_relevant_cases": 80,
+    "negative_cases": 12,
+    "negative_rejection_rate": 1.0,
+    "positive_cases": 350,
+    "positive_coverage": 1.0,
+    "precision_at_k": 0.32228360957642727,
+    "recall_at_k": 0.8857142857142857,
+    "returned_precision": 0.9914285714285714
+  },
+  "mode": "category"
+}
