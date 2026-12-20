@@ -1,0 +1,14 @@
+[project]
+name = "resolveai"
+version = "0.2.0"
+requires-python = ">=3.12"
+dependencies = ["pydantic==2.14.4", "requests==2.34.2", "python-dotenv==1.2.4"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+norecursedirs = ["live_servicenow", ".venv"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

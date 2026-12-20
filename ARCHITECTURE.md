@@ -1,4 +1,4 @@
-# ResolveAI — System architecture
+﻿# ResolveAI — System architecture
 
 Phase 01 design baseline | Apexon CP06 | 20 December 2026
 
@@ -48,7 +48,7 @@ flowchart LR
 
 ### LLM gateway
 
-Use `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_GENERATE_ENDPOINT` from existing .env (supplied URL http://98.90.16.11:11434, llama3.2, /api/generate). ChatOllama uses its chat transport against the same base URL; the existing direct generation script uses the generation endpoint. No hardcoded configuration in modules. Proposed optional env settings for timeout, maximum transient retries and workflow budget. Validate URL/model and numerical bounds on startup. Use Pydantic schemas with strict types, enums, length/range constraints and forbidden extra keys, then validate references against persisted evidence and allowlists. Prefer native structured output if compatible; otherwise parse bounded JSON and validate. One corrective attempt for malformed output or one retry for transient failure, sharing the same request budget. Do not retry deterministic rejection or HTTP client configuration errors. Backoff bounded by remaining deadline. Capture timing and sanitised error class. No hidden reasoning or raw prompt dumps. Unavailable endpoint or exhausted output validation escalates.
+Use `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_GENERATE_ENDPOINT` from existing .env (supplied URL the approved OLLAMA_BASE_URL, llama3.2, /api/generate). ChatOllama uses its chat transport against the same base URL; the existing direct generation script uses the generation endpoint. No hardcoded configuration in modules. Proposed optional env settings for timeout, maximum transient retries and workflow budget. Validate URL/model and numerical bounds on startup. Use Pydantic schemas with strict types, enums, length/range constraints and forbidden extra keys, then validate references against persisted evidence and allowlists. Prefer native structured output if compatible; otherwise parse bounded JSON and validate. One corrective attempt for malformed output or one retry for transient failure, sharing the same request budget. Do not retry deterministic rejection or HTTP client configuration errors. Backoff bounded by remaining deadline. Capture timing and sanitised error class. No hidden reasoning or raw prompt dumps. Unavailable endpoint or exhausted output validation escalates.
 
 ## 2. Specialised agents
 

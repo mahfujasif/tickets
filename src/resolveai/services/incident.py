@@ -1,0 +1,33 @@
+from typing import Protocol
+
+from resolveai.models.domain import Incident, IncidentFilter, IncidentInput, IncidentPatch, Status
+from resolveai.storage.database import Denied
+
+
+TRANSITIONS = {
+    Status.NEW: {Status.IN_PROGRESS, Status.ESCALATED},
+    Status.IN_PROGRESS: {Status.AWAITING_INFO, Status.AWAITING_APPROVAL, Status.RESOLVED, Status.ESCALATED},
+    Status.AWAITING_INFO: {Status.IN_PROGRESS, Status.ESCALATED},
+    Status.AWAITING_APPROVAL: {Status.IN_PROGRESS, Status.ESCALATED},
+    Status.RESOLVED: {Status.CLOSED, Status.ESCALATED},
+    Status.CLOSED: set(),
+    Status.ESCALATED: set(),
+}
+
+
+def check_transition(current: Status, desired: Status):
+    if desired not in TRANSITIONS[current]:
+        raise Denied("Invalid incident lifecycle transition")
+
+
+class IncidentAdapter(Protocol):
+    def create_incident(self, input: IncidentInput, request_id: str) -> Incident: ...
+    def get_incident(self, id: str) -> Incident: ...
+    def list_incidents(self, filters: IncidentFilter) -> list[Incident]: ...
+    def update_incident(self, id: str, patch: IncidentPatch, expected_version: int) -> Incident: ...
+    def assign_incident(self, id: str, group: str, assignee: str | None, expected_version: int) -> Incident: ...
+    def add_work_note(self, id: str, note: str, event_id: str) -> Incident: ...
+    def transition(self, id: str, status: Status, expected_version: int) -> Incident: ...
+    def resolve_incident(self, id: str, verification_id: str, expected_version: int) -> Incident: ...
+    def close_incident(self, id: str, verification_id: str, expected_version: int) -> Incident: ...
+    def escalate_incident(self, id: str, reason: str, group: str, expected_version: int) -> Incident: ...

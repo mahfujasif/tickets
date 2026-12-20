@@ -14,3 +14,14 @@ build/
 dist/
 *.egg-info/
 *.log
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+.test-tmp/
+.test-artifacts/
+pytest-cache-files-*/
+logs/
+*.log.*
+servicenow_scope.local.json
