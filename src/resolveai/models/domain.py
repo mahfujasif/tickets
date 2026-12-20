@@ -3,7 +3,7 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,100}$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
@@ -102,6 +102,8 @@ class Incident(IncidentInput):
     updated_at: datetime = Field(default_factory=utc_now)
     resolved_at: datetime | None = None
     closed_at: datetime | None = None
+    remote_sys_id: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")] | None = None
+    remote_number: Identifier | None = None
 
 
 class IncidentPatch(Model):
@@ -164,6 +166,14 @@ class TargetState(Model):
     send_receive_ok: bool = True
     cpu_percent: float = Field(default=20, ge=0, le=100)
 
+    @model_validator(mode="after")
+    def capacity_invariants(self):
+        if self.pool_active > self.pool_capacity:
+            raise ValueError("Pool active connections exceed capacity")
+        if self.eligible_temp_bytes > self.capacity_bytes * self.disk_percent / 100:
+            raise ValueError("Eligible temporary bytes exceed occupied disk space")
+        return self
+
 
 class SimulatedTarget(Model):
     id: Identifier
@@ -215,6 +225,7 @@ class IncidentMapping(Model):
     sys_id: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
     number: Identifier
     snapshot: dict[str, str]
+    designated: bool = True
 
 
 class RemoteUpdate(Model):
@@ -245,3 +256,36 @@ class EvaluationCase(Model):
     permitted_actions: list[Identifier]
     expected_state: dict[str, bool | int | float]
     fault: Identifier | None = None
+    lineage: Identifier | None = None
+
+
+class FailureFixture(Model):
+    stage: Literal["diagnostic", "remediation", "verification"]
+    tool: Identifier
+    code: Literal["SIMULATED_FAILURE", "OBSERVATION_UNAVAILABLE", "PREDICATE_FAILED"]
+    partial_state: dict[str, bool | int | float] = Field(default_factory=dict)
+    expected_invoked: bool = True
+    effect: Literal["none", "partial", "verification_rejected"] = "none"
+
+
+class ReplayFixture(Model):
+    request_id: Identifier
+    submissions: list[IncidentInput] = Field(min_length=2, max_length=2)
+    conflicting_submission: IncidentInput
+
+    @model_validator(mode="after")
+    def replay_consistency(self):
+        if self.submissions[0] != self.submissions[1] or self.conflicting_submission == self.submissions[0]:
+            raise ValueError("Replay requires equal requests and one conflicting payload")
+        return self
+
+
+class ScenarioFixture(Model):
+    ticket_id: Identifier
+    target: SimulatedTarget
+    lineage: Identifier
+    diagnostic_evidence: list[Text] = Field(min_length=1)
+    missing_information: list[Identifier] = Field(default_factory=list)
+    approval_required: bool = False
+    failure: FailureFixture | None = None
+    replay: ReplayFixture | None = None

@@ -53,7 +53,7 @@ def test_schema_and_rollback(db):
     db.initialize()
     db.initialize()
     with db.transaction() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
         assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     with pytest.raises(StorageError):
         with db.transaction() as connection:
@@ -309,3 +309,289 @@ def test_empty_assignment_allowlist(db, input):
     incident = adapter.create_incident(input, "no-group")
     with pytest.raises(Denied):
         adapter.assign_incident(incident.id, "SYN-service-desk", None, incident.version)
+
+
+def test_creation_digest_and_generic_update(db, input):
+    adapter = SQLiteIncidentAdapter(db)
+    incident = adapter.create_incident(input, "digest")
+    updated = adapter.update_incident(incident.id, IncidentPatch(title="Updated", category=Category.VPN), incident.version)
+    assert updated.title == "Updated" and updated.category == Category.VPN
+    assert adapter.create_incident(input, "digest") == updated
+    with pytest.raises(Conflict):
+        adapter.create_incident(IncidentInput(**{**input.model_dump(), "title": "Conflicting"}), "digest")
+    with pytest.raises(Conflict):
+        adapter.update_incident(incident.id, IncidentPatch(title="Stale"), incident.version)
+    with pytest.raises(ValueError):
+        IncidentPatch(status=Status.CLOSED)
+
+
+EXPECTED_TRANSITIONS = {
+    "NEW": {"IN_PROGRESS", "ESCALATED"},
+    "IN_PROGRESS": {"AWAITING_INFO", "AWAITING_APPROVAL", "RESOLVED", "ESCALATED"},
+    "AWAITING_INFO": {"IN_PROGRESS", "ESCALATED"},
+    "AWAITING_APPROVAL": {"IN_PROGRESS", "ESCALATED"},
+    "RESOLVED": {"CLOSED", "ESCALATED"},
+    "CLOSED": set(),
+    "ESCALATED": set(),
+}
+
+
+@pytest.mark.parametrize("current", list(Status))
+@pytest.mark.parametrize("desired", list(Status))
+def test_complete_transition_matrix(current, desired):
+    from resolveai.services.incident import check_transition
+    if desired in EXPECTED_TRANSITIONS[current]:
+        check_transition(current, desired)
+    else:
+        with pytest.raises(Denied):
+            check_transition(current, desired)
+
+
+def test_transaction_rollback_and_connection_error(db, input, tmp_path):
+    adapter = SQLiteIncidentAdapter(db)
+    incident = adapter.create_incident(input, "rollback")
+    with pytest.raises(StorageError):
+        with db.transaction() as connection:
+            adapter.save(connection, incident, {"title": "Should roll back"}, incident.version)
+            adapter.audit(connection, incident.id, "rollback_test")
+            connection.execute("INSERT INTO work_notes VALUES('bad','missing','{}')")
+    assert adapter.get_incident(incident.id) == incident
+    with db.transaction() as connection:
+        assert not any("rollback_test" in row[0] for row in connection.execute("SELECT payload FROM audit_events"))
+    with pytest.raises(StorageError):
+        with Database(tmp_path / "missing" / "db.sqlite3").transaction():
+            pass
+
+
+def test_post_timeout_reconciliation(remote, input):
+    adapter, transport = remote
+    original = transport.request
+    def timeout(method, url, **kwargs):
+        result = original(method, url, **kwargs)
+        if method == "POST":
+            raise requests.Timeout()
+        return result
+    transport.request = timeout
+    with pytest.raises(RemoteError):
+        adapter.create_incident(input, "post-timeout")
+    incident = adapter.create_incident(input, "post-timeout")
+    assert adapter.get_incident(incident.id) == incident
+    assert sum(method == "POST" for method, _, _ in transport.calls) == 1
+
+
+def test_patch_timeout_without_commit(remote, input, db):
+    adapter, transport = remote
+    incident = adapter.create_incident(input, "not-committed")
+    original = transport.request
+    def timeout(method, url, **kwargs):
+        if method == "PATCH":
+            transport.calls.append((method, url, kwargs))
+            raise requests.Timeout()
+        return original(method, url, **kwargs)
+    transport.request = timeout
+    with pytest.raises(RemoteError):
+        adapter.update_incident(incident.id, IncidentPatch(title="Never committed"), incident.version)
+    with db.transaction() as connection:
+        key = connection.execute("SELECT operation_id FROM remote_updates WHERE status='uncertain'").fetchone()[0]
+    with pytest.raises(RemoteError):
+        adapter.reconcile(key)
+    assert sum(method == "PATCH" for method, _, _ in transport.calls) == 1
+    assert adapter.get_incident(incident.id) == incident
+
+
+def test_unreadable_journal_never_replayed(remote, input):
+    adapter, transport = remote
+    incident = adapter.create_incident(input, "journal")
+    adapter.scope.journal_readable = False
+    with pytest.raises(RemoteError):
+        adapter.add_work_note(incident.id, "One note", "journal-event")
+    with pytest.raises(RemoteError):
+        adapter.add_work_note(incident.id, "One note", "journal-event")
+    assert sum(method == "PATCH" for method, _, _ in transport.calls) == 1
+
+
+def test_interrupted_intent_and_concurrent_confirmation(remote, input, db):
+    from concurrent.futures import ThreadPoolExecutor
+    from resolveai.models.domain import RemoteUpdate
+    adapter, transport = remote
+    incident = adapter.create_incident(input, "interrupted")
+    with db.transaction() as connection:
+        mapping = adapter._mapping(connection, incident.id)
+        intent, _ = adapter._intent(connection, incident, "pending-operation", "PATCH",
+                                    {"short_description": "After interruption"}, mapping.snapshot)
+    with pytest.raises(RemoteError):
+        adapter.reconcile(intent.operation_id)
+    assert not any(method == "PATCH" for method, _, _ in transport.calls)
+    transport.record["short_description"] = "After interruption"
+    transport.record["sys_mod_count"] = "1"
+    snapshot = adapter._read(mapping.sys_id)
+    with ThreadPoolExecutor(2) as executor:
+        results = list(executor.map(lambda _: adapter._confirm(RemoteUpdate.model_validate(intent.model_dump()), snapshot), range(2)))
+    assert results[0] == results[1]
+    assert results[0].version == incident.version + 1
+    with db.transaction() as connection:
+        assert sum("remote_confirmed" in row[0] and intent.operation_id in row[0]
+                   for row in connection.execute("SELECT payload FROM audit_events")) == 1
+
+
+def test_revoked_mapping_and_external_state(remote, input):
+    adapter, transport = remote
+    incident = adapter.create_incident(input, "revoked")
+    adapter.scope.approved_ids.clear()
+    before = len(transport.calls)
+    with pytest.raises(Denied):
+        adapter.get_incident(incident.id)
+    assert len(transport.calls) == before
+    adapter.scope.approved_ids.add("a"*32)
+    transport.record["state"] = adapter.scope.state_codes[Status.CLOSED]
+    with pytest.raises(Conflict):
+        adapter.list_incidents(IncidentFilter())
+    with pytest.raises(Conflict):
+        adapter.get_incident(incident.id)
+
+
+def test_remote_filter_and_identity_validation(remote, input, db):
+    adapter, transport = remote
+    incident = adapter.create_incident(input, "filter")
+    with pytest.raises(RemoteError, match="FILTER_MISMATCH"):
+        adapter.list_incidents(IncidentFilter(status=Status.CLOSED))
+    with db.transaction() as connection:
+        mapping = adapter._mapping(connection, incident.id)
+        assert mapping.sys_id == "a"*32 and mapping.number == "INC100"
+    transport.record["number"] = "INC999"
+    with pytest.raises(Conflict):
+        adapter.get_incident(incident.id)
+    transport.record["sys_mod_count"] = "invalid"
+    with pytest.raises(RemoteError):
+        adapter.get_incident(incident.id)
+
+
+def test_denied_audit_and_duration(db, input):
+    adapter = SQLiteIncidentAdapter(db)
+    incident = adapter.create_incident(input, "audit")
+    with pytest.raises(Denied):
+        adapter.assign_incident(incident.id, "unauthorised", None, incident.version)
+    with db.transaction() as connection:
+        records = [json.loads(row[0]) for row in connection.execute("SELECT payload FROM audit_events")]
+    denied = [record for record in records if record["status"] == "denied"]
+    assert len(denied) == 1 and denied[0]["duration_ms"] is not None
+    assert denied[0]["error"] == "Denied"
+
+
+def test_post_timeout_before_commit_stays_uncertain(remote, input, db):
+    adapter, transport = remote
+    original = transport.request
+    def fail(method, url, **kwargs):
+        if method == "POST":
+            transport.calls.append((method, url, kwargs))
+            raise requests.Timeout()
+        return original(method, url, **kwargs)
+    transport.request = fail
+    with pytest.raises(RemoteError):
+        adapter.create_incident(input, "uncommitted-post")
+    with pytest.raises(RemoteError):
+        adapter.create_incident(input, "uncommitted-post")
+    assert sum(method == "POST" for method, _, _ in transport.calls) == 1
+    with db.transaction() as connection:
+        assert connection.execute("SELECT status FROM remote_updates WHERE operation_id='uncommitted-post'").fetchone()[0] == "uncertain"
+
+
+def test_ambiguous_journal_and_revocation(remote, input):
+    adapter, transport = remote
+    incident = adapter.create_incident(input, "ambiguous-note")
+    original = transport.request
+    def duplicate(method, url, **kwargs):
+        result = original(method, url, **kwargs)
+        if method == "PATCH":
+            transport.record["work_notes"] = transport.record["work_notes"] * 2
+        return result
+    transport.request = duplicate
+    with pytest.raises(RemoteError):
+        adapter.add_work_note(incident.id, "Only once", "ambiguous-note-event")
+    with pytest.raises(RemoteError):
+        adapter.reconcile("ambiguous-note-event")
+    adapter.scope.revoked_ids.add("a"*32)
+    before = len(transport.calls)
+    with pytest.raises(Denied):
+        adapter.get_incident(incident.id)
+    assert len(transport.calls) == before
+
+
+def test_remote_request_digest_and_mapping(remote, input):
+    adapter, transport = remote
+    incident = adapter.create_incident(input, "remote-digest")
+    assert incident.remote_sys_id == "a"*32 and incident.remote_number == "INC100"
+    conflicting = IncidentInput(**{**input.model_dump(), "target_id": "different-target"})
+    with pytest.raises(Conflict):
+        adapter.create_incident(conflicting, "remote-digest")
+    assert sum(method == "POST" for method, _, _ in transport.calls) == 1
+
+
+def test_remote_page_order_and_bound(remote, input):
+    adapter, transport = remote
+    adapter.create_incident(input, "page-order")
+    row = transport.record.copy()
+    transport.request = lambda *args, **kwargs: Response(200, [row, row])
+    with pytest.raises(RemoteError, match="UNBOUNDED_RESPONSE"):
+        adapter.list_incidents(IncidentFilter(page_size=1))
+    with pytest.raises(RemoteError, match="INVALID_PAGE_ORDER"):
+        adapter.list_incidents(IncidentFilter(page_size=2))
+
+
+def test_remote_filtered_pagination(remote, input):
+    adapter, transport = remote
+    first = adapter.create_incident(input, "page-first")
+    original = transport.record.copy()
+    second_row = {**original, "sys_id": "e"*32, "number": "INC200", "u_request": "external-designated"}
+    adapter.settings.servicenow_scope_ids = "a"*32 + "," + "e"*32
+    adapter.scope.approved_ids.add("e"*32)
+
+    def paged(method, url, **kwargs):
+        assert method == "GET"
+        if url.endswith("/incident"):
+            params = kwargs["params"]
+            assert params["sysparm_query"] == "u_scope=SYN^state=0^ORDERBYsys_id"
+            start, size = params["sysparm_offset"], params["sysparm_limit"]
+            return Response(200, [original, second_row][start:start+size])
+        return Response(200, second_row if url.endswith("e"*32) else original)
+
+    transport.request = paged
+    second = adapter.register_incident("e"*32, input)
+    assert adapter.list_incidents(IncidentFilter(status=Status.NEW, page_size=1)) == [first]
+    assert adapter.list_incidents(IncidentFilter(status=Status.NEW, page_size=1, page=2)) == [second]
+    assert second.remote_sys_id == "e"*32 and second.remote_number == "INC200"
+
+
+def test_unrelated_remote_field_change_not_adopted(remote, input, db):
+    adapter, transport = remote
+    incident = adapter.create_incident(input, "concurrent-description")
+    original = transport.request
+    def concurrent(method, url, **kwargs):
+        response = original(method, url, **kwargs)
+        if method == "PATCH":
+            transport.record["description"] = "Unrelated concurrent edit"
+        return response
+    transport.request = concurrent
+    with pytest.raises(RemoteError):
+        adapter.update_incident(incident.id, IncidentPatch(title="Expected title"), incident.version)
+    with db.transaction() as connection:
+        assert adapter._incident(connection, incident.id) == incident
+        assert connection.execute("SELECT COUNT(*) FROM remote_updates WHERE status='uncertain'").fetchone()[0] == 1
+
+
+def test_schema_v1_migration_preserves_existing_record(tmp_path, input):
+    import sqlite3
+    from resolveai.storage.database import SCHEMA
+    from resolveai.models.domain import Incident
+    path = tmp_path / "legacy.sqlite3"
+    incident = Incident(**input.model_dump(), number="LEGACY-1")
+    with sqlite3.connect(path) as connection:
+        connection.executescript(SCHEMA)
+        connection.execute("PRAGMA user_version=1")
+        connection.execute("INSERT INTO incidents VALUES(?,?,?,?,?,?,?,?)",
+                           (incident.id, incident.number, "legacy-request", incident.backend,
+                            incident.version, incident.status, incident.category, incident.model_dump_json()))
+    adapter = SQLiteIncidentAdapter(Database(path))
+    assert adapter.get_incident(incident.id) == incident
+    with pytest.raises(Conflict):
+        adapter.create_incident(input, "legacy-request")

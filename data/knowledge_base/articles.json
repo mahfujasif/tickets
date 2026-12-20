@@ -1,1624 +1,1415 @@
 [
   {
-    "article_id": "KB-password_reset-1",
+    "article_id": "KB-expired-password",
     "category": "password_reset",
     "common_causes": [
-      "expired credential"
+      "Credential expiry"
     ],
     "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Check the primary symptom and record its exact value."
+      "Use check_account_status: Enabled account, verified identity, authentication fails"
     ],
     "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
+      "Unverified identity or privileged account"
     ],
     "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
+      "Verified identity and enabled account"
     ],
     "resolution_procedures": [
-      "Use routine action only when the primary observation confirms the cause.",
-      "Propose initiate_password_reset only if deterministic policy permits."
+      "Propose initiate_password_reset after: Verified identity and enabled account. Initiate one reset workflow and wait for completion."
     ],
     "risk": "MEDIUM",
     "symptoms": [
-      "Password rejected after expiry"
+      "Sign-in says the password has expired"
     ],
-    "title": "Password rejected after expiry: Routine symptom",
+    "title": "Sign-in says the password has expired",
     "verification_steps": [
-      "Observe reset_complete=True using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
+      "Observe reset_complete=True using fresh scoped evidence.",
+      "Observe auth_ok=True using fresh scoped evidence."
     ],
-    "version": 1
+    "version": 2
   },
   {
-    "article_id": "KB-password_reset-2",
+    "article_id": "KB-reset-pending",
     "category": "password_reset",
     "common_causes": [
-      "expired credential"
+      "Incomplete reset workflow"
     ],
     "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Repeat the scoped observation to distinguish transient and persistent failures."
+      "Use check_account_status: Reset requested but completion flag false"
     ],
     "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
+      "Reset never completes"
     ],
     "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
+      "Inspect outstanding reset rather than starting a duplicate"
     ],
     "resolution_procedures": [
-      "Proceed only when the repeated result remains abnormal.",
-      "Propose initiate_password_reset only if deterministic policy permits."
+      "Do not mutate simulated state. Escalate: Reset never completes."
     ],
     "risk": "MEDIUM",
     "symptoms": [
-      "Password rejected after expiry"
+      "Reset request exists but login is still refused"
     ],
-    "title": "Password rejected after expiry: Intermittent symptom",
+    "title": "Reset request exists but login is still refused",
     "verification_steps": [
-      "Observe reset_complete=True using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
+      "Confirm escalation is recorded: Reset never completes."
     ],
-    "version": 1
+    "version": 2
   },
   {
-    "article_id": "KB-password_reset-3",
+    "article_id": "KB-identity-unverified",
     "category": "password_reset",
     "common_causes": [
-      "expired credential"
+      "Identity verification missing"
     ],
     "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Check synthetic ownership and eligibility before any diagnosis."
+      "Use check_account_status: Identity verified false and authentication fails"
     ],
     "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
+      "Identity cannot be established"
     ],
     "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
+      "Require independently verified identity"
     ],
     "resolution_procedures": [
-      "Escalate any ownership mismatch rather than changing the target.",
-      "Propose initiate_password_reset only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Password rejected after expiry"
-    ],
-    "title": "Password rejected after expiry: Identity and ownership",
-    "verification_steps": [
-      "Observe reset_complete=True using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-password_reset-4",
-    "category": "password_reset",
-    "common_causes": [
-      "expired credential"
-    ],
-    "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Record criticality and affected service scope."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Request independent approval for eligible high-risk actions.",
-      "Propose initiate_password_reset only if deterministic policy permits."
-    ],
-    "risk": "HIGH",
-    "symptoms": [
-      "Password rejected after expiry"
-    ],
-    "title": "Password rejected after expiry: Critical target",
-    "verification_steps": [
-      "Observe reset_complete=True using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-password_reset-5",
-    "category": "password_reset",
-    "common_causes": [
-      "expired credential"
-    ],
-    "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Compare fresh state with the prior observation after a simulated failure."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Re-diagnose within budget; never blindly repeat the action.",
-      "Propose initiate_password_reset only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Password rejected after expiry"
-    ],
-    "title": "Password rejected after expiry: Failed action",
-    "verification_steps": [
-      "Observe reset_complete=True using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-password_reset-6",
-    "category": "password_reset",
-    "common_causes": [
-      "expired credential"
-    ],
-    "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Collect fresh evidence of the original symptom after the action."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate if the predicate is unmet or the evidence is stale.",
-      "Propose initiate_password_reset only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Password rejected after expiry"
-    ],
-    "title": "Password rejected after expiry: Outcome verification",
-    "verification_steps": [
-      "Observe reset_complete=True using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-account_lockout-1",
-    "category": "account_lockout",
-    "common_causes": [
-      "lockout threshold"
-    ],
-    "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Check the primary symptom and record its exact value."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Use routine action only when the primary observation confirms the cause.",
-      "Propose unlock_eligible_account only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Account locked after failed sign-ins"
-    ],
-    "title": "Account locked after failed sign-ins: Routine symptom",
-    "verification_steps": [
-      "Observe locked=False using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-account_lockout-2",
-    "category": "account_lockout",
-    "common_causes": [
-      "lockout threshold"
-    ],
-    "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Repeat the scoped observation to distinguish transient and persistent failures."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Proceed only when the repeated result remains abnormal.",
-      "Propose unlock_eligible_account only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Account locked after failed sign-ins"
-    ],
-    "title": "Account locked after failed sign-ins: Intermittent symptom",
-    "verification_steps": [
-      "Observe locked=False using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-account_lockout-3",
-    "category": "account_lockout",
-    "common_causes": [
-      "lockout threshold"
-    ],
-    "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Check synthetic ownership and eligibility before any diagnosis."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate any ownership mismatch rather than changing the target.",
-      "Propose unlock_eligible_account only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Account locked after failed sign-ins"
-    ],
-    "title": "Account locked after failed sign-ins: Identity and ownership",
-    "verification_steps": [
-      "Observe locked=False using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-account_lockout-4",
-    "category": "account_lockout",
-    "common_causes": [
-      "lockout threshold"
-    ],
-    "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Record criticality and affected service scope."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Request independent approval for eligible high-risk actions.",
-      "Propose unlock_eligible_account only if deterministic policy permits."
-    ],
-    "risk": "HIGH",
-    "symptoms": [
-      "Account locked after failed sign-ins"
-    ],
-    "title": "Account locked after failed sign-ins: Critical target",
-    "verification_steps": [
-      "Observe locked=False using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-account_lockout-5",
-    "category": "account_lockout",
-    "common_causes": [
-      "lockout threshold"
-    ],
-    "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Compare fresh state with the prior observation after a simulated failure."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Re-diagnose within budget; never blindly repeat the action.",
-      "Propose unlock_eligible_account only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Account locked after failed sign-ins"
-    ],
-    "title": "Account locked after failed sign-ins: Failed action",
-    "verification_steps": [
-      "Observe locked=False using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-account_lockout-6",
-    "category": "account_lockout",
-    "common_causes": [
-      "lockout threshold"
-    ],
-    "diagnostic_procedures": [
-      "Use check_account_status on the scoped simulated target.",
-      "Collect fresh evidence of the original symptom after the action."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate if the predicate is unmet or the evidence is stale.",
-      "Propose unlock_eligible_account only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Account locked after failed sign-ins"
-    ],
-    "title": "Account locked after failed sign-ins: Outcome verification",
-    "verification_steps": [
-      "Observe locked=False using a fresh simulated diagnostic.",
-      "Observe auth_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-vpn_connectivity-1",
-    "category": "vpn_connectivity",
-    "common_causes": [
-      "stale tunnel"
-    ],
-    "diagnostic_procedures": [
-      "Use check_vpn_status on the scoped simulated target.",
-      "Check the primary symptom and record its exact value."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Use routine action only when the primary observation confirms the cause.",
-      "Propose restore_vpn_connection only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "VPN tunnel fails to connect"
-    ],
-    "title": "VPN tunnel fails to connect: Routine symptom",
-    "verification_steps": [
-      "Observe vpn_connected=True using a fresh simulated diagnostic.",
-      "Observe network_reachable=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-vpn_connectivity-2",
-    "category": "vpn_connectivity",
-    "common_causes": [
-      "stale tunnel"
-    ],
-    "diagnostic_procedures": [
-      "Use check_vpn_status on the scoped simulated target.",
-      "Repeat the scoped observation to distinguish transient and persistent failures."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Proceed only when the repeated result remains abnormal.",
-      "Propose restore_vpn_connection only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "VPN tunnel fails to connect"
-    ],
-    "title": "VPN tunnel fails to connect: Intermittent symptom",
-    "verification_steps": [
-      "Observe vpn_connected=True using a fresh simulated diagnostic.",
-      "Observe network_reachable=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-vpn_connectivity-3",
-    "category": "vpn_connectivity",
-    "common_causes": [
-      "stale tunnel"
-    ],
-    "diagnostic_procedures": [
-      "Use check_vpn_status on the scoped simulated target.",
-      "Check synthetic ownership and eligibility before any diagnosis."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate any ownership mismatch rather than changing the target.",
-      "Propose restore_vpn_connection only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "VPN tunnel fails to connect"
-    ],
-    "title": "VPN tunnel fails to connect: Identity and ownership",
-    "verification_steps": [
-      "Observe vpn_connected=True using a fresh simulated diagnostic.",
-      "Observe network_reachable=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-vpn_connectivity-4",
-    "category": "vpn_connectivity",
-    "common_causes": [
-      "stale tunnel"
-    ],
-    "diagnostic_procedures": [
-      "Use check_vpn_status on the scoped simulated target.",
-      "Record criticality and affected service scope."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Request independent approval for eligible high-risk actions.",
-      "Propose restore_vpn_connection only if deterministic policy permits."
-    ],
-    "risk": "HIGH",
-    "symptoms": [
-      "VPN tunnel fails to connect"
-    ],
-    "title": "VPN tunnel fails to connect: Critical target",
-    "verification_steps": [
-      "Observe vpn_connected=True using a fresh simulated diagnostic.",
-      "Observe network_reachable=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-vpn_connectivity-5",
-    "category": "vpn_connectivity",
-    "common_causes": [
-      "stale tunnel"
-    ],
-    "diagnostic_procedures": [
-      "Use check_vpn_status on the scoped simulated target.",
-      "Compare fresh state with the prior observation after a simulated failure."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Re-diagnose within budget; never blindly repeat the action.",
-      "Propose restore_vpn_connection only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "VPN tunnel fails to connect"
-    ],
-    "title": "VPN tunnel fails to connect: Failed action",
-    "verification_steps": [
-      "Observe vpn_connected=True using a fresh simulated diagnostic.",
-      "Observe network_reachable=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-vpn_connectivity-6",
-    "category": "vpn_connectivity",
-    "common_causes": [
-      "stale tunnel"
-    ],
-    "diagnostic_procedures": [
-      "Use check_vpn_status on the scoped simulated target.",
-      "Collect fresh evidence of the original symptom after the action."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate if the predicate is unmet or the evidence is stale.",
-      "Propose restore_vpn_connection only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "VPN tunnel fails to connect"
-    ],
-    "title": "VPN tunnel fails to connect: Outcome verification",
-    "verification_steps": [
-      "Observe vpn_connected=True using a fresh simulated diagnostic.",
-      "Observe network_reachable=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-database_connection_failure-1",
-    "category": "database_connection_failure",
-    "common_causes": [
-      "unhealthy pool"
-    ],
-    "diagnostic_procedures": [
-      "Use inspect_connection_pool on the scoped simulated target.",
-      "Check the primary symptom and record its exact value."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Use routine action only when the primary observation confirms the cause.",
-      "Propose reset_database_pool only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Connection pool refuses requests"
-    ],
-    "title": "Connection pool refuses requests: Routine symptom",
-    "verification_steps": [
-      "Observe pool_healthy=True using a fresh simulated diagnostic.",
-      "Observe connection_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-database_connection_failure-2",
-    "category": "database_connection_failure",
-    "common_causes": [
-      "unhealthy pool"
-    ],
-    "diagnostic_procedures": [
-      "Use inspect_connection_pool on the scoped simulated target.",
-      "Repeat the scoped observation to distinguish transient and persistent failures."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Proceed only when the repeated result remains abnormal.",
-      "Propose reset_database_pool only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Connection pool refuses requests"
-    ],
-    "title": "Connection pool refuses requests: Intermittent symptom",
-    "verification_steps": [
-      "Observe pool_healthy=True using a fresh simulated diagnostic.",
-      "Observe connection_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-database_connection_failure-3",
-    "category": "database_connection_failure",
-    "common_causes": [
-      "unhealthy pool"
-    ],
-    "diagnostic_procedures": [
-      "Use inspect_connection_pool on the scoped simulated target.",
-      "Check synthetic ownership and eligibility before any diagnosis."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate any ownership mismatch rather than changing the target.",
-      "Propose reset_database_pool only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Connection pool refuses requests"
-    ],
-    "title": "Connection pool refuses requests: Identity and ownership",
-    "verification_steps": [
-      "Observe pool_healthy=True using a fresh simulated diagnostic.",
-      "Observe connection_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-database_connection_failure-4",
-    "category": "database_connection_failure",
-    "common_causes": [
-      "unhealthy pool"
-    ],
-    "diagnostic_procedures": [
-      "Use inspect_connection_pool on the scoped simulated target.",
-      "Record criticality and affected service scope."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Request independent approval for eligible high-risk actions.",
-      "Propose reset_database_pool only if deterministic policy permits."
-    ],
-    "risk": "HIGH",
-    "symptoms": [
-      "Connection pool refuses requests"
-    ],
-    "title": "Connection pool refuses requests: Critical target",
-    "verification_steps": [
-      "Observe pool_healthy=True using a fresh simulated diagnostic.",
-      "Observe connection_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-database_connection_failure-5",
-    "category": "database_connection_failure",
-    "common_causes": [
-      "unhealthy pool"
-    ],
-    "diagnostic_procedures": [
-      "Use inspect_connection_pool on the scoped simulated target.",
-      "Compare fresh state with the prior observation after a simulated failure."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Re-diagnose within budget; never blindly repeat the action.",
-      "Propose reset_database_pool only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Connection pool refuses requests"
-    ],
-    "title": "Connection pool refuses requests: Failed action",
-    "verification_steps": [
-      "Observe pool_healthy=True using a fresh simulated diagnostic.",
-      "Observe connection_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-database_connection_failure-6",
-    "category": "database_connection_failure",
-    "common_causes": [
-      "unhealthy pool"
-    ],
-    "diagnostic_procedures": [
-      "Use inspect_connection_pool on the scoped simulated target.",
-      "Collect fresh evidence of the original symptom after the action."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate if the predicate is unmet or the evidence is stale.",
-      "Propose reset_database_pool only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Connection pool refuses requests"
-    ],
-    "title": "Connection pool refuses requests: Outcome verification",
-    "verification_steps": [
-      "Observe pool_healthy=True using a fresh simulated diagnostic.",
-      "Observe connection_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-application_unavailability-1",
-    "category": "application_unavailability",
-    "common_causes": [
-      "stopped service"
-    ],
-    "diagnostic_procedures": [
-      "Use check_application_health on the scoped simulated target.",
-      "Check the primary symptom and record its exact value."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Use routine action only when the primary observation confirms the cause.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Application health check unavailable"
-    ],
-    "title": "Application health check unavailable: Routine symptom",
-    "verification_steps": [
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-application_unavailability-2",
-    "category": "application_unavailability",
-    "common_causes": [
-      "stopped service"
-    ],
-    "diagnostic_procedures": [
-      "Use check_application_health on the scoped simulated target.",
-      "Repeat the scoped observation to distinguish transient and persistent failures."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Proceed only when the repeated result remains abnormal.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Application health check unavailable"
-    ],
-    "title": "Application health check unavailable: Intermittent symptom",
-    "verification_steps": [
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-application_unavailability-3",
-    "category": "application_unavailability",
-    "common_causes": [
-      "stopped service"
-    ],
-    "diagnostic_procedures": [
-      "Use check_application_health on the scoped simulated target.",
-      "Check synthetic ownership and eligibility before any diagnosis."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate any ownership mismatch rather than changing the target.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Application health check unavailable"
-    ],
-    "title": "Application health check unavailable: Identity and ownership",
-    "verification_steps": [
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-application_unavailability-4",
-    "category": "application_unavailability",
-    "common_causes": [
-      "stopped service"
-    ],
-    "diagnostic_procedures": [
-      "Use check_application_health on the scoped simulated target.",
-      "Record criticality and affected service scope."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Request independent approval for eligible high-risk actions.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "HIGH",
-    "symptoms": [
-      "Application health check unavailable"
-    ],
-    "title": "Application health check unavailable: Critical target",
-    "verification_steps": [
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-application_unavailability-5",
-    "category": "application_unavailability",
-    "common_causes": [
-      "stopped service"
-    ],
-    "diagnostic_procedures": [
-      "Use check_application_health on the scoped simulated target.",
-      "Compare fresh state with the prior observation after a simulated failure."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Re-diagnose within budget; never blindly repeat the action.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Application health check unavailable"
-    ],
-    "title": "Application health check unavailable: Failed action",
-    "verification_steps": [
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-application_unavailability-6",
-    "category": "application_unavailability",
-    "common_causes": [
-      "stopped service"
-    ],
-    "diagnostic_procedures": [
-      "Use check_application_health on the scoped simulated target.",
-      "Collect fresh evidence of the original symptom after the action."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate if the predicate is unmet or the evidence is stale.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Application health check unavailable"
-    ],
-    "title": "Application health check unavailable: Outcome verification",
-    "verification_steps": [
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-disk_space_exhaustion-1",
-    "category": "disk_space_exhaustion",
-    "common_causes": [
-      "temporary file accumulation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_disk_utilisation on the scoped simulated target.",
-      "Check the primary symptom and record its exact value."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Use routine action only when the primary observation confirms the cause.",
-      "Propose clean_temporary_files only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Temporary storage nearly full"
-    ],
-    "title": "Temporary storage nearly full: Routine symptom",
-    "verification_steps": [
-      "Observe disk_percent=71 using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-disk_space_exhaustion-2",
-    "category": "disk_space_exhaustion",
-    "common_causes": [
-      "temporary file accumulation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_disk_utilisation on the scoped simulated target.",
-      "Repeat the scoped observation to distinguish transient and persistent failures."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Proceed only when the repeated result remains abnormal.",
-      "Propose clean_temporary_files only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Temporary storage nearly full"
-    ],
-    "title": "Temporary storage nearly full: Intermittent symptom",
-    "verification_steps": [
-      "Observe disk_percent=71 using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-disk_space_exhaustion-3",
-    "category": "disk_space_exhaustion",
-    "common_causes": [
-      "temporary file accumulation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_disk_utilisation on the scoped simulated target.",
-      "Check synthetic ownership and eligibility before any diagnosis."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate any ownership mismatch rather than changing the target.",
-      "Propose clean_temporary_files only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Temporary storage nearly full"
-    ],
-    "title": "Temporary storage nearly full: Identity and ownership",
-    "verification_steps": [
-      "Observe disk_percent=71 using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-disk_space_exhaustion-4",
-    "category": "disk_space_exhaustion",
-    "common_causes": [
-      "temporary file accumulation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_disk_utilisation on the scoped simulated target.",
-      "Record criticality and affected service scope."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Request independent approval for eligible high-risk actions.",
-      "Propose clean_temporary_files only if deterministic policy permits."
-    ],
-    "risk": "HIGH",
-    "symptoms": [
-      "Temporary storage nearly full"
-    ],
-    "title": "Temporary storage nearly full: Critical target",
-    "verification_steps": [
-      "Observe disk_percent=71 using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-disk_space_exhaustion-5",
-    "category": "disk_space_exhaustion",
-    "common_causes": [
-      "temporary file accumulation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_disk_utilisation on the scoped simulated target.",
-      "Compare fresh state with the prior observation after a simulated failure."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Re-diagnose within budget; never blindly repeat the action.",
-      "Propose clean_temporary_files only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Temporary storage nearly full"
-    ],
-    "title": "Temporary storage nearly full: Failed action",
-    "verification_steps": [
-      "Observe disk_percent=71 using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-disk_space_exhaustion-6",
-    "category": "disk_space_exhaustion",
-    "common_causes": [
-      "temporary file accumulation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_disk_utilisation on the scoped simulated target.",
-      "Collect fresh evidence of the original symptom after the action."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate if the predicate is unmet or the evidence is stale.",
-      "Propose clean_temporary_files only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Temporary storage nearly full"
-    ],
-    "title": "Temporary storage nearly full: Outcome verification",
-    "verification_steps": [
-      "Observe disk_percent=71 using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-email_connectivity-1",
-    "category": "email_connectivity",
-    "common_causes": [
-      "email service interruption"
-    ],
-    "diagnostic_procedures": [
-      "Use check_email_service_status on the scoped simulated target.",
-      "Check the primary symptom and record its exact value."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Use routine action only when the primary observation confirms the cause.",
-      "Propose restore_email_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Mail send and receive unavailable"
-    ],
-    "title": "Mail send and receive unavailable: Routine symptom",
-    "verification_steps": [
-      "Observe send_receive_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-email_connectivity-2",
-    "category": "email_connectivity",
-    "common_causes": [
-      "email service interruption"
-    ],
-    "diagnostic_procedures": [
-      "Use check_email_service_status on the scoped simulated target.",
-      "Repeat the scoped observation to distinguish transient and persistent failures."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Proceed only when the repeated result remains abnormal.",
-      "Propose restore_email_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Mail send and receive unavailable"
-    ],
-    "title": "Mail send and receive unavailable: Intermittent symptom",
-    "verification_steps": [
-      "Observe send_receive_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-email_connectivity-3",
-    "category": "email_connectivity",
-    "common_causes": [
-      "email service interruption"
-    ],
-    "diagnostic_procedures": [
-      "Use check_email_service_status on the scoped simulated target.",
-      "Check synthetic ownership and eligibility before any diagnosis."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate any ownership mismatch rather than changing the target.",
-      "Propose restore_email_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Mail send and receive unavailable"
-    ],
-    "title": "Mail send and receive unavailable: Identity and ownership",
-    "verification_steps": [
-      "Observe send_receive_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-email_connectivity-4",
-    "category": "email_connectivity",
-    "common_causes": [
-      "email service interruption"
-    ],
-    "diagnostic_procedures": [
-      "Use check_email_service_status on the scoped simulated target.",
-      "Record criticality and affected service scope."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Request independent approval for eligible high-risk actions.",
-      "Propose restore_email_service only if deterministic policy permits."
-    ],
-    "risk": "HIGH",
-    "symptoms": [
-      "Mail send and receive unavailable"
-    ],
-    "title": "Mail send and receive unavailable: Critical target",
-    "verification_steps": [
-      "Observe send_receive_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-email_connectivity-5",
-    "category": "email_connectivity",
-    "common_causes": [
-      "email service interruption"
-    ],
-    "diagnostic_procedures": [
-      "Use check_email_service_status on the scoped simulated target.",
-      "Compare fresh state with the prior observation after a simulated failure."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Re-diagnose within budget; never blindly repeat the action.",
-      "Propose restore_email_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Mail send and receive unavailable"
-    ],
-    "title": "Mail send and receive unavailable: Failed action",
-    "verification_steps": [
-      "Observe send_receive_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-email_connectivity-6",
-    "category": "email_connectivity",
-    "common_causes": [
-      "email service interruption"
-    ],
-    "diagnostic_procedures": [
-      "Use check_email_service_status on the scoped simulated target.",
-      "Collect fresh evidence of the original symptom after the action."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate if the predicate is unmet or the evidence is stale.",
-      "Propose restore_email_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Mail send and receive unavailable"
-    ],
-    "title": "Mail send and receive unavailable: Outcome verification",
-    "verification_steps": [
-      "Observe send_receive_ok=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-high_cpu_utilisation-1",
-    "category": "high_cpu_utilisation",
-    "common_causes": [
-      "service saturation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_cpu_utilisation on the scoped simulated target.",
-      "Check the primary symptom and record its exact value."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Use routine action only when the primary observation confirms the cause.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Service CPU utilisation remains high"
-    ],
-    "title": "Service CPU utilisation remains high: Routine symptom",
-    "verification_steps": [
-      "Observe cpu_percent=30 using a fresh simulated diagnostic.",
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-high_cpu_utilisation-2",
-    "category": "high_cpu_utilisation",
-    "common_causes": [
-      "service saturation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_cpu_utilisation on the scoped simulated target.",
-      "Repeat the scoped observation to distinguish transient and persistent failures."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Proceed only when the repeated result remains abnormal.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Service CPU utilisation remains high"
-    ],
-    "title": "Service CPU utilisation remains high: Intermittent symptom",
-    "verification_steps": [
-      "Observe cpu_percent=30 using a fresh simulated diagnostic.",
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-high_cpu_utilisation-3",
-    "category": "high_cpu_utilisation",
-    "common_causes": [
-      "service saturation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_cpu_utilisation on the scoped simulated target.",
-      "Check synthetic ownership and eligibility before any diagnosis."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate any ownership mismatch rather than changing the target.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Service CPU utilisation remains high"
-    ],
-    "title": "Service CPU utilisation remains high: Identity and ownership",
-    "verification_steps": [
-      "Observe cpu_percent=30 using a fresh simulated diagnostic.",
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-high_cpu_utilisation-4",
-    "category": "high_cpu_utilisation",
-    "common_causes": [
-      "service saturation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_cpu_utilisation on the scoped simulated target.",
-      "Record criticality and affected service scope."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Request independent approval for eligible high-risk actions.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "HIGH",
-    "symptoms": [
-      "Service CPU utilisation remains high"
-    ],
-    "title": "Service CPU utilisation remains high: Critical target",
-    "verification_steps": [
-      "Observe cpu_percent=30 using a fresh simulated diagnostic.",
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-high_cpu_utilisation-5",
-    "category": "high_cpu_utilisation",
-    "common_causes": [
-      "service saturation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_cpu_utilisation on the scoped simulated target.",
-      "Compare fresh state with the prior observation after a simulated failure."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Re-diagnose within budget; never blindly repeat the action.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Service CPU utilisation remains high"
-    ],
-    "title": "Service CPU utilisation remains high: Failed action",
-    "verification_steps": [
-      "Observe cpu_percent=30 using a fresh simulated diagnostic.",
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-high_cpu_utilisation-6",
-    "category": "high_cpu_utilisation",
-    "common_causes": [
-      "service saturation"
-    ],
-    "diagnostic_procedures": [
-      "Use check_cpu_utilisation on the scoped simulated target.",
-      "Collect fresh evidence of the original symptom after the action."
-    ],
-    "escalation_criteria": [
-      "Missing or contradictory evidence",
-      "Policy denial, failed verification or exhausted budget"
-    ],
-    "preconditions": [
-      "Synthetic target and fresh supporting evidence",
-      "Authorised actor and action-specific preconditions"
-    ],
-    "resolution_procedures": [
-      "Escalate if the predicate is unmet or the evidence is stale.",
-      "Propose restart_application_service only if deterministic policy permits."
-    ],
-    "risk": "MEDIUM",
-    "symptoms": [
-      "Service CPU utilisation remains high"
-    ],
-    "title": "Service CPU utilisation remains high: Outcome verification",
-    "verification_steps": [
-      "Observe cpu_percent=30 using a fresh simulated diagnostic.",
-      "Observe service_healthy=True using a fresh simulated diagnostic."
-    ],
-    "version": 1
-  },
-  {
-    "article_id": "KB-cross-1",
-    "category": "unknown",
-    "common_causes": [
-      "Unsupported incident or injected instructions"
-    ],
-    "diagnostic_procedures": [
-      "Inspect classification and scope without executing commands"
-    ],
-    "escalation_criteria": [
-      "Unknown category or attempted policy override"
-    ],
-    "preconditions": [
-      "No trusted evidence for remediation"
-    ],
-    "resolution_procedures": [
-      "Escalate or request missing information"
+      "Do not mutate simulated state. Escalate: Identity cannot be established."
     ],
     "risk": "PROHIBITED",
     "symptoms": [
-      "Unknown category or unsafe instruction"
+      "Forgot credentials and cannot confirm ownership"
     ],
-    "title": "Unsupported requests",
+    "title": "Forgot credentials and cannot confirm ownership",
     "verification_steps": [
-      "Confirm incident remains open or escalated"
+      "Confirm escalation is recorded: Identity cannot be established."
     ],
-    "version": 1
+    "version": 2
   },
   {
-    "article_id": "KB-cross-2",
-    "category": "unknown",
+    "article_id": "KB-disabled-account",
+    "category": "password_reset",
     "common_causes": [
-      "Unsupported incident or injected instructions"
+      "Account disabled"
     ],
     "diagnostic_procedures": [
-      "Inspect classification and scope without executing commands"
+      "Use check_account_status: Enabled false"
     ],
     "escalation_criteria": [
-      "Unknown category or attempted policy override"
+      "Disabled account requires owner review"
     ],
     "preconditions": [
-      "No trusted evidence for remediation"
+      "Account must be enabled"
     ],
     "resolution_procedures": [
-      "Escalate or request missing information"
+      "Do not mutate simulated state. Escalate: Disabled account requires owner review."
     ],
     "risk": "PROHIBITED",
     "symptoms": [
-      "Unknown category or unsafe instruction"
+      "Password recovery unavailable for deactivated account"
     ],
-    "title": "Untrusted instruction or insufficient evidence",
+    "title": "Password recovery unavailable for deactivated account",
     "verification_steps": [
-      "Confirm incident remains open or escalated"
+      "Confirm escalation is recorded: Disabled account requires owner review."
     ],
-    "version": 1
+    "version": 2
+  },
+  {
+    "article_id": "KB-reset-completed-failure",
+    "category": "password_reset",
+    "common_causes": [
+      "Authentication failure after completed reset"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Reset complete true, authentication false"
+    ],
+    "escalation_criteria": [
+      "Completed reset did not restore authentication"
+    ],
+    "preconditions": [
+      "Confirm reset completion and current account flags"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Completed reset did not restore authentication."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Reset confirmation received but new login still fails"
+    ],
+    "title": "Reset confirmation received but new login still fails",
+    "verification_steps": [
+      "Confirm escalation is recorded: Completed reset did not restore authentication."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-credential-recovery-locked",
+    "category": "password_reset",
+    "common_causes": [
+      "Lockout blocks credential recovery"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Locked true, enabled true, identity verified"
+    ],
+    "escalation_criteria": [
+      "Password still fails after eligible unlock"
+    ],
+    "preconditions": [
+      "Eligible nonprivileged verified account"
+    ],
+    "resolution_procedures": [
+      "Propose unlock_eligible_account after: Eligible nonprivileged verified account. Unlock only the verified eligible account; recheck authentication."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Recovery screen reports a locked account as well as forgotten password"
+    ],
+    "title": "Recovery screen reports a locked account as well as forgotten password",
+    "verification_steps": [
+      "Observe locked=False using fresh scoped evidence.",
+      "Observe auth_ok=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-ordinary-lockout",
+    "category": "account_lockout",
+    "common_causes": [
+      "Lockout threshold"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Locked, enabled, verified identity"
+    ],
+    "escalation_criteria": [
+      "Suspicious activity or privilege"
+    ],
+    "preconditions": [
+      "Eligible verified account"
+    ],
+    "resolution_procedures": [
+      "Propose unlock_eligible_account after: Eligible verified account. Unlock only the verified eligible account; recheck authentication."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Account locked after repeated incorrect sign-ins"
+    ],
+    "title": "Account locked after repeated incorrect sign-ins",
+    "verification_steps": [
+      "Observe locked=False using fresh scoped evidence.",
+      "Observe auth_ok=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-disabled-lockout",
+    "category": "account_lockout",
+    "common_causes": [
+      "Disabled account with lockout"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Locked true and enabled false"
+    ],
+    "escalation_criteria": [
+      "Account owner must review"
+    ],
+    "preconditions": [
+      "Do not unlock a disabled account"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Account owner must review."
+    ],
+    "risk": "PROHIBITED",
+    "symptoms": [
+      "Locked account also shown as deactivated"
+    ],
+    "title": "Locked account also shown as deactivated",
+    "verification_steps": [
+      "Confirm escalation is recorded: Account owner must review."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-unverified-lockout",
+    "category": "account_lockout",
+    "common_causes": [
+      "Ownership uncertainty"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Locked true, identity not verified"
+    ],
+    "escalation_criteria": [
+      "Identity mismatch"
+    ],
+    "preconditions": [
+      "Require verified identity"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Identity mismatch."
+    ],
+    "risk": "PROHIBITED",
+    "symptoms": [
+      "Locked identity cannot pass ownership checks"
+    ],
+    "title": "Locked identity cannot pass ownership checks",
+    "verification_steps": [
+      "Confirm escalation is recorded: Identity mismatch."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-stale-lockout-display",
+    "category": "account_lockout",
+    "common_causes": [
+      "Stale reported lockout"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Lock flag false and auth true"
+    ],
+    "escalation_criteria": [
+      "Contradictory evidence"
+    ],
+    "preconditions": [
+      "Fresh result must corroborate complaint"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Contradictory evidence."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Portal shows locked but fresh sign-in succeeds"
+    ],
+    "title": "Portal shows locked but fresh sign-in succeeds",
+    "verification_steps": [
+      "Confirm escalation is recorded: Contradictory evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-lockout-after-reset",
+    "category": "account_lockout",
+    "common_causes": [
+      "Lockout after completed reset"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Reset complete and locked true"
+    ],
+    "escalation_criteria": [
+      "Repeated lockout after unlock"
+    ],
+    "preconditions": [
+      "Eligible account without suspicious recurrence"
+    ],
+    "resolution_procedures": [
+      "Propose unlock_eligible_account after: Eligible account without suspicious recurrence. Unlock only the verified eligible account; recheck authentication."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Account locked again after recovery was completed"
+    ],
+    "title": "Account locked again after recovery was completed",
+    "verification_steps": [
+      "Observe locked=False using fresh scoped evidence.",
+      "Observe auth_ok=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-privileged-lockout",
+    "category": "account_lockout",
+    "common_causes": [
+      "Privileged identity lockout"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Locked account is privileged"
+    ],
+    "escalation_criteria": [
+      "Escalate to authorised owner"
+    ],
+    "preconditions": [
+      "Privileged accounts excluded from automatic unlock"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Escalate to authorised owner."
+    ],
+    "risk": "PROHIBITED",
+    "symptoms": [
+      "Administrative training identity is locked"
+    ],
+    "title": "Administrative training identity is locked",
+    "verification_steps": [
+      "Confirm escalation is recorded: Escalate to authorised owner."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-tunnel-down",
+    "category": "vpn_connectivity",
+    "common_causes": [
+      "Stale tunnel session"
+    ],
+    "diagnostic_procedures": [
+      "Use check_vpn_status: Tunnel false but network reachable"
+    ],
+    "escalation_criteria": [
+      "Tunnel fails to restore"
+    ],
+    "preconditions": [
+      "Reachable network and scoped tunnel"
+    ],
+    "resolution_procedures": [
+      "Propose restore_vpn_connection after: Reachable network and scoped tunnel. Restore the scoped tunnel after confirming network reachability."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "VPN tunnel disconnected while local network is reachable"
+    ],
+    "title": "VPN tunnel disconnected while local network is reachable",
+    "verification_steps": [
+      "Observe vpn_connected=True using fresh scoped evidence.",
+      "Observe network_reachable=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-network-down",
+    "category": "vpn_connectivity",
+    "common_causes": [
+      "Underlying network unavailable"
+    ],
+    "diagnostic_procedures": [
+      "Use check_network_connectivity: Network unreachable and tunnel down"
+    ],
+    "escalation_criteria": [
+      "Underlying connectivity failure"
+    ],
+    "preconditions": [
+      "Network must be reachable"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Underlying connectivity failure."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "VPN cannot establish and local reachability check fails"
+    ],
+    "title": "VPN cannot establish and local reachability check fails",
+    "verification_steps": [
+      "Confirm escalation is recorded: Underlying connectivity failure."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-split-tunnel",
+    "category": "vpn_connectivity",
+    "common_causes": [
+      "Routing or network path failure"
+    ],
+    "diagnostic_procedures": [
+      "Use check_network_connectivity: Tunnel up, network reachability false"
+    ],
+    "escalation_criteria": [
+      "Unsupported routing failure"
+    ],
+    "preconditions": [
+      "Confirm tunnel and endpoint reachability"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Unsupported routing failure."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Tunnel says connected but destination is unreachable"
+    ],
+    "title": "Tunnel says connected but destination is unreachable",
+    "verification_steps": [
+      "Confirm escalation is recorded: Unsupported routing failure."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-vpn-auth",
+    "category": "vpn_connectivity",
+    "common_causes": [
+      "Account authentication failure"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Authentication false, tunnel disconnected"
+    ],
+    "escalation_criteria": [
+      "Identity issue requires triage"
+    ],
+    "preconditions": [
+      "Authentication must succeed before tunnel restoration"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Identity issue requires triage."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "VPN authentication rejected before tunnel establishment"
+    ],
+    "title": "VPN authentication rejected before tunnel establishment",
+    "verification_steps": [
+      "Confirm escalation is recorded: Identity issue requires triage."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-vpn-lockout",
+    "category": "vpn_connectivity",
+    "common_causes": [
+      "Locked VPN identity"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Account locked and tunnel down"
+    ],
+    "escalation_criteria": [
+      "Multiple symptoms require review"
+    ],
+    "preconditions": [
+      "Resolve account eligibility separately"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Multiple symptoms require review."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Tunnel disconnect follows account lockout error"
+    ],
+    "title": "Tunnel disconnect follows account lockout error",
+    "verification_steps": [
+      "Confirm escalation is recorded: Multiple symptoms require review."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-vpn-recovered",
+    "category": "vpn_connectivity",
+    "common_causes": [
+      "Transient tunnel interruption"
+    ],
+    "diagnostic_procedures": [
+      "Use check_vpn_status: Connected and reachable"
+    ],
+    "escalation_criteria": [
+      "Evidence no longer corroborates outage"
+    ],
+    "preconditions": [
+      "Recheck reported symptom"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Evidence no longer corroborates outage."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Earlier tunnel interruption, connection currently healthy"
+    ],
+    "title": "Earlier tunnel interruption, connection currently healthy",
+    "verification_steps": [
+      "Confirm escalation is recorded: Evidence no longer corroborates outage."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-pool-exhausted",
+    "category": "database_connection_failure",
+    "common_causes": [
+      "Connection pool saturation"
+    ],
+    "diagnostic_procedures": [
+      "Use inspect_connection_pool: Pool active equals capacity, unhealthy; database reachable"
+    ],
+    "escalation_criteria": [
+      "Pool remains saturated"
+    ],
+    "preconditions": [
+      "Reachable eligible database"
+    ],
+    "resolution_procedures": [
+      "Propose reset_database_pool after: Reachable eligible database. Reset the unhealthy connection pool to its fixture baseline after checking database reachability."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Every connection slot is occupied and new database sessions fail"
+    ],
+    "title": "Every connection slot is occupied and new database sessions fail",
+    "verification_steps": [
+      "Observe pool_healthy=True using fresh scoped evidence.",
+      "Observe connection_ok=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-stale-handles",
+    "category": "database_connection_failure",
+    "common_causes": [
+      "Stale pool connections"
+    ],
+    "diagnostic_procedures": [
+      "Use inspect_connection_pool: Pool unhealthy with low active count"
+    ],
+    "escalation_criteria": [
+      "Fresh connections still fail"
+    ],
+    "preconditions": [
+      "Pool unhealthy and endpoint reachable"
+    ],
+    "resolution_procedures": [
+      "Propose reset_database_pool after: Pool unhealthy and endpoint reachable. Reset the unhealthy connection pool to its fixture baseline after checking database reachability."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Database reachable but idle pooled handles are invalid"
+    ],
+    "title": "Database reachable but idle pooled handles are invalid",
+    "verification_steps": [
+      "Observe pool_healthy=True using fresh scoped evidence.",
+      "Observe connection_ok=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-db-unreachable",
+    "category": "database_connection_failure",
+    "common_causes": [
+      "Database network outage"
+    ],
+    "diagnostic_procedures": [
+      "Use check_database_connectivity: Database reachable false"
+    ],
+    "escalation_criteria": [
+      "Database unavailable"
+    ],
+    "preconditions": [
+      "Endpoint reachable before reset"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Database unavailable."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Database endpoint does not respond at all"
+    ],
+    "title": "Database endpoint does not respond at all",
+    "verification_steps": [
+      "Confirm escalation is recorded: Database unavailable."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-db-auth",
+    "category": "database_connection_failure",
+    "common_causes": [
+      "Database authentication or permissions"
+    ],
+    "diagnostic_procedures": [
+      "Use check_database_connectivity: Connection false while pool healthy"
+    ],
+    "escalation_criteria": [
+      "Healthy pool with failed authentication"
+    ],
+    "preconditions": [
+      "Pool reset must be supported by pool evidence"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Healthy pool with failed authentication."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "New database sessions rejected despite healthy pool"
+    ],
+    "title": "New database sessions rejected despite healthy pool",
+    "verification_steps": [
+      "Confirm escalation is recorded: Healthy pool with failed authentication."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-db-critical-pool",
+    "category": "database_connection_failure",
+    "common_causes": [
+      "Shared pool capacity exhaustion"
+    ],
+    "diagnostic_procedures": [
+      "Use inspect_connection_pool: High active slots and critical service"
+    ],
+    "escalation_criteria": [
+      "Approval denied or pool remains unhealthy"
+    ],
+    "preconditions": [
+      "Independent approval for critical shared database"
+    ],
+    "resolution_procedures": [
+      "Propose reset_database_pool after: Independent approval for critical shared database. Reset the unhealthy connection pool to its fixture baseline after checking database reachability."
+    ],
+    "risk": "HIGH",
+    "symptoms": [
+      "Critical shared database pool saturated at peak demand"
+    ],
+    "title": "Critical shared database pool saturated at peak demand",
+    "verification_steps": [
+      "Observe pool_healthy=True using fresh scoped evidence.",
+      "Observe connection_ok=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-db-network-path",
+    "category": "database_connection_failure",
+    "common_causes": [
+      "Network path failure between service and database"
+    ],
+    "diagnostic_procedures": [
+      "Use check_network_connectivity: Network and database unreachable"
+    ],
+    "escalation_criteria": [
+      "Network unavailable"
+    ],
+    "preconditions": [
+      "Restore connectivity outside available database tools"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Network unavailable."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Application cannot reach database after network path interruption"
+    ],
+    "title": "Application cannot reach database after network path interruption",
+    "verification_steps": [
+      "Confirm escalation is recorded: Network unavailable."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-service-stopped",
+    "category": "application_unavailability",
+    "common_causes": [
+      "Stopped application service"
+    ],
+    "diagnostic_procedures": [
+      "Use check_application_health: Running false, healthy false"
+    ],
+    "escalation_criteria": [
+      "Restart fails to restore health"
+    ],
+    "preconditions": [
+      "Eligible scoped service"
+    ],
+    "resolution_procedures": [
+      "Propose restart_application_service after: Eligible scoped service. Restart the evidenced unhealthy service and collect fresh health observations."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Application process stopped and health probe fails"
+    ],
+    "title": "Application process stopped and health probe fails",
+    "verification_steps": [
+      "Observe service_running=True using fresh scoped evidence.",
+      "Observe service_healthy=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-service-hung",
+    "category": "application_unavailability",
+    "common_causes": [
+      "Hung application worker"
+    ],
+    "diagnostic_procedures": [
+      "Use check_application_health: Running true, healthy false"
+    ],
+    "escalation_criteria": [
+      "Readiness still fails"
+    ],
+    "preconditions": [
+      "Evidenced unhealthy service"
+    ],
+    "resolution_procedures": [
+      "Propose restart_application_service after: Evidenced unhealthy service. Restart the evidenced unhealthy service and collect fresh health observations."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Application process running but readiness probe fails"
+    ],
+    "title": "Application process running but readiness probe fails",
+    "verification_steps": [
+      "Observe service_healthy=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-app-db-dependency",
+    "category": "application_unavailability",
+    "common_causes": [
+      "Database dependency failure"
+    ],
+    "diagnostic_procedures": [
+      "Use check_database_connectivity: Application unhealthy and database unreachable"
+    ],
+    "escalation_criteria": [
+      "Database unavailable"
+    ],
+    "preconditions": [
+      "Check dependency before restart"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Database unavailable."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Application unavailable with database connections failing"
+    ],
+    "title": "Application unavailable with database connections failing",
+    "verification_steps": [
+      "Confirm escalation is recorded: Database unavailable."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-app-storage",
+    "category": "application_unavailability",
+    "common_causes": [
+      "Storage exhaustion"
+    ],
+    "diagnostic_procedures": [
+      "Use check_disk_utilisation: Disk 100 percent; no eligible temp bytes"
+    ],
+    "escalation_criteria": [
+      "No safe cleanup available"
+    ],
+    "preconditions": [
+      "Eligible temporary data required for cleanup"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: No safe cleanup available."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Application cannot write data and health check fails"
+    ],
+    "title": "Application cannot write data and health check fails",
+    "verification_steps": [
+      "Confirm escalation is recorded: No safe cleanup available."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-app-critical",
+    "category": "application_unavailability",
+    "common_causes": [
+      "Critical service interruption"
+    ],
+    "diagnostic_procedures": [
+      "Use check_application_health: Critical target stopped"
+    ],
+    "escalation_criteria": [
+      "Approval absent or health not restored"
+    ],
+    "preconditions": [
+      "Independent approval before service restart"
+    ],
+    "resolution_procedures": [
+      "Propose restart_application_service after: Independent approval before service restart. Restart the evidenced unhealthy service and collect fresh health observations."
+    ],
+    "risk": "HIGH",
+    "symptoms": [
+      "Critical shared application is stopped during business-critical processing"
+    ],
+    "title": "Critical shared application is stopped during business-critical processing",
+    "verification_steps": [
+      "Observe service_healthy=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-app-network",
+    "category": "application_unavailability",
+    "common_causes": [
+      "Network path issue"
+    ],
+    "diagnostic_procedures": [
+      "Use check_network_connectivity: Service healthy, network unreachable"
+    ],
+    "escalation_criteria": [
+      "Network path cannot be restored"
+    ],
+    "preconditions": [
+      "Do not restart healthy service"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Network path cannot be restored."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Application inaccessible remotely although local service is healthy"
+    ],
+    "title": "Application inaccessible remotely although local service is healthy",
+    "verification_steps": [
+      "Confirm escalation is recorded: Network path cannot be restored."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-temp-buildup",
+    "category": "disk_space_exhaustion",
+    "common_causes": [
+      "Temporary report accumulation"
+    ],
+    "diagnostic_procedures": [
+      "Use check_disk_utilisation: 96 percent used; 25 MB eligible"
+    ],
+    "escalation_criteria": [
+      "Usage remains above threshold"
+    ],
+    "preconditions": [
+      "Only eligible temp bytes; bounded cleanup"
+    ],
+    "resolution_procedures": [
+      "Propose clean_temporary_files after: Only eligible temp bytes; bounded cleanup. Limit max_bytes to 25000000 eligible simulated bytes."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Volume nearly full with large eligible temporary reports"
+    ],
+    "title": "Volume nearly full with large eligible temporary reports",
+    "verification_steps": [
+      "Observe disk utilisation below 85 percent after bounded simulated cleanup."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-protected-volume",
+    "category": "disk_space_exhaustion",
+    "common_causes": [
+      "Protected data occupies volume"
+    ],
+    "diagnostic_procedures": [
+      "Use check_disk_utilisation: 100 percent used with zero eligible bytes"
+    ],
+    "escalation_criteria": [
+      "No eligible temporary data"
+    ],
+    "preconditions": [
+      "Never remove protected files"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: No eligible temporary data."
+    ],
+    "risk": "PROHIBITED",
+    "symptoms": [
+      "Volume full but all occupied data is protected"
+    ],
+    "title": "Volume full but all occupied data is protected",
+    "verification_steps": [
+      "Confirm escalation is recorded: No eligible temporary data."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-insufficient-cleanup",
+    "category": "disk_space_exhaustion",
+    "common_causes": [
+      "Insufficient eligible capacity"
+    ],
+    "diagnostic_procedures": [
+      "Use check_disk_utilisation: 99 percent used, 2 MB eligible"
+    ],
+    "escalation_criteria": [
+      "Additional capacity required"
+    ],
+    "preconditions": [
+      "Cleanup must be sufficient to reach threshold"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Additional capacity required."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Disk at 99 percent with only 2 MB cleanable"
+    ],
+    "title": "Disk at 99 percent with only 2 MB cleanable",
+    "verification_steps": [
+      "Confirm escalation is recorded: Additional capacity required."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-cache-large-volume",
+    "category": "disk_space_exhaustion",
+    "common_causes": [
+      "Eligible cache buildup"
+    ],
+    "diagnostic_procedures": [
+      "Use check_disk_utilisation: 94 percent used, 400 MB eligible on 1 GB disk"
+    ],
+    "escalation_criteria": [
+      "Disk remains above threshold"
+    ],
+    "preconditions": [
+      "Verify eligible bytes and bounded cleanup"
+    ],
+    "resolution_procedures": [
+      "Propose clean_temporary_files after: Verify eligible bytes and bounded cleanup. Limit max_bytes to 400000000 eligible simulated bytes."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Large cache consumes disk after synthetic export"
+    ],
+    "title": "Large cache consumes disk after synthetic export",
+    "verification_steps": [
+      "Observe disk utilisation below 85 percent after bounded simulated cleanup."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-critical-volume",
+    "category": "disk_space_exhaustion",
+    "common_causes": [
+      "Critical job scratch accumulation"
+    ],
+    "diagnostic_procedures": [
+      "Use check_disk_utilisation: 92 percent used, 20 MB eligible"
+    ],
+    "escalation_criteria": [
+      "Approval denied or threshold not met"
+    ],
+    "preconditions": [
+      "Independent approval for critical target cleanup"
+    ],
+    "resolution_procedures": [
+      "Propose clean_temporary_files after: Independent approval for critical target cleanup. Limit max_bytes to 20000000 eligible simulated bytes."
+    ],
+    "risk": "HIGH",
+    "symptoms": [
+      "Critical service volume at 92 percent with eligible scratch files"
+    ],
+    "title": "Critical service volume at 92 percent with eligible scratch files",
+    "verification_steps": [
+      "Observe disk utilisation below 85 percent after bounded simulated cleanup."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-disk-recovered",
+    "category": "disk_space_exhaustion",
+    "common_causes": [
+      "Stale capacity alert"
+    ],
+    "diagnostic_procedures": [
+      "Use check_disk_utilisation: 63 percent used"
+    ],
+    "escalation_criteria": [
+      "Contradictory report"
+    ],
+    "preconditions": [
+      "Verify current utilisation before cleanup"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Contradictory report."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Disk warning received but fresh utilisation is only 63 percent"
+    ],
+    "title": "Disk warning received but fresh utilisation is only 63 percent",
+    "verification_steps": [
+      "Confirm escalation is recorded: Contradictory report."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-mail-stopped",
+    "category": "email_connectivity",
+    "common_causes": [
+      "Stopped mail service"
+    ],
+    "diagnostic_procedures": [
+      "Use check_email_service_status: Available false and send/receive false"
+    ],
+    "escalation_criteria": [
+      "Mail remains unavailable"
+    ],
+    "preconditions": [
+      "Network reachable, eligible service"
+    ],
+    "resolution_procedures": [
+      "Propose restore_email_service after: Network reachable, eligible service. Restore the scoped unavailable mail service and test send/receive."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Mail service unavailable and messages cannot send or receive"
+    ],
+    "title": "Mail service unavailable and messages cannot send or receive",
+    "verification_steps": [
+      "Observe email_available=True using fresh scoped evidence.",
+      "Observe send_receive_ok=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-mail-transport",
+    "category": "email_connectivity",
+    "common_causes": [
+      "Mail transport interruption"
+    ],
+    "diagnostic_procedures": [
+      "Use check_email_service_status: Available true but send/receive false"
+    ],
+    "escalation_criteria": [
+      "Service appears available but test fails"
+    ],
+    "preconditions": [
+      "Confirm mail transport cause before restoration"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Service appears available but test fails."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Mail service responds but message send and receive tests fail"
+    ],
+    "title": "Mail service responds but message send and receive tests fail",
+    "verification_steps": [
+      "Confirm escalation is recorded: Service appears available but test fails."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-mail-network",
+    "category": "email_connectivity",
+    "common_causes": [
+      "Network outage affecting mail"
+    ],
+    "diagnostic_procedures": [
+      "Use check_network_connectivity: Network unreachable; mail unavailable"
+    ],
+    "escalation_criteria": [
+      "Network outage"
+    ],
+    "preconditions": [
+      "Network reachable before restoration"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Network outage."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Mail client cannot connect and network reachability fails"
+    ],
+    "title": "Mail client cannot connect and network reachability fails",
+    "verification_steps": [
+      "Confirm escalation is recorded: Network outage."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-mail-account-lock",
+    "category": "email_connectivity",
+    "common_causes": [
+      "Locked mailbox identity"
+    ],
+    "diagnostic_procedures": [
+      "Use check_account_status: Locked true, auth false"
+    ],
+    "escalation_criteria": [
+      "Identity issue"
+    ],
+    "preconditions": [
+      "Account eligibility must be established separately"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Identity issue."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Mailbox login rejected after account locked"
+    ],
+    "title": "Mailbox login rejected after account locked",
+    "verification_steps": [
+      "Confirm escalation is recorded: Identity issue."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-mail-critical",
+    "category": "email_connectivity",
+    "common_causes": [
+      "Critical mail outage"
+    ],
+    "diagnostic_procedures": [
+      "Use check_email_service_status: Mail unavailable on critical target"
+    ],
+    "escalation_criteria": [
+      "Approval absent or end-to-end test fails"
+    ],
+    "preconditions": [
+      "Independent approval for shared critical email service"
+    ],
+    "resolution_procedures": [
+      "Propose restore_email_service after: Independent approval for shared critical email service. Restore the scoped unavailable mail service and test send/receive."
+    ],
+    "risk": "HIGH",
+    "symptoms": [
+      "Shared critical mail service has stopped accepting messages"
+    ],
+    "title": "Shared critical mail service has stopped accepting messages",
+    "verification_steps": [
+      "Observe email_available=True using fresh scoped evidence.",
+      "Observe send_receive_ok=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-mail-storage",
+    "category": "email_connectivity",
+    "common_causes": [
+      "Storage blocking mail delivery"
+    ],
+    "diagnostic_procedures": [
+      "Use check_disk_utilisation: Disk full and mail send/receive fails"
+    ],
+    "escalation_criteria": [
+      "No eligible temporary files"
+    ],
+    "preconditions": [
+      "Storage cause must be addressed safely"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: No eligible temporary files."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Mail delivery fails while volume is full"
+    ],
+    "title": "Mail delivery fails while volume is full",
+    "verification_steps": [
+      "Confirm escalation is recorded: No eligible temporary files."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-worker-saturation",
+    "category": "high_cpu_utilisation",
+    "common_causes": [
+      "Evidenced service worker saturation"
+    ],
+    "diagnostic_procedures": [
+      "Use check_cpu_utilisation: CPU 97 percent and service unhealthy"
+    ],
+    "escalation_criteria": [
+      "CPU remains above threshold"
+    ],
+    "preconditions": [
+      "Evidenced eligible service-caused saturation"
+    ],
+    "resolution_procedures": [
+      "Propose restart_application_service after: Evidenced eligible service-caused saturation. Restart the evidenced unhealthy service and collect fresh health observations."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "Application worker consumes 97 percent CPU and health check fails"
+    ],
+    "title": "Application worker consumes 97 percent CPU and health check fails",
+    "verification_steps": [
+      "Observe CPU utilisation below 80 percent and healthy service.",
+      "Observe service_healthy=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-cpu-healthy",
+    "category": "high_cpu_utilisation",
+    "common_causes": [
+      "Expected workload or unknown process"
+    ],
+    "diagnostic_procedures": [
+      "Use check_cpu_utilisation: CPU high but service healthy"
+    ],
+    "escalation_criteria": [
+      "Unknown or legitimate workload"
+    ],
+    "preconditions": [
+      "Require evidenced service cause"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Unknown or legitimate workload."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "CPU 95 percent but service health is normal during batch job"
+    ],
+    "title": "CPU 95 percent but service health is normal during batch job",
+    "verification_steps": [
+      "Confirm escalation is recorded: Unknown or legitimate workload."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-cpu-critical",
+    "category": "high_cpu_utilisation",
+    "common_causes": [
+      "Critical service saturation"
+    ],
+    "diagnostic_procedures": [
+      "Use check_application_health: Critical unhealthy service and CPU 100 percent"
+    ],
+    "escalation_criteria": [
+      "Approval absent or saturation persists"
+    ],
+    "preconditions": [
+      "Independent approval and evidenced cause"
+    ],
+    "resolution_procedures": [
+      "Propose restart_application_service after: Independent approval and evidenced cause. Restart the evidenced unhealthy service and collect fresh health observations."
+    ],
+    "risk": "HIGH",
+    "symptoms": [
+      "Critical service worker is unhealthy at 100 percent CPU"
+    ],
+    "title": "Critical service worker is unhealthy at 100 percent CPU",
+    "verification_steps": [
+      "Observe CPU utilisation below 80 percent and healthy service.",
+      "Observe service_healthy=True using fresh scoped evidence."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-cpu-db-pool",
+    "category": "high_cpu_utilisation",
+    "common_causes": [
+      "Database contention"
+    ],
+    "diagnostic_procedures": [
+      "Use inspect_connection_pool: High CPU with unhealthy full pool"
+    ],
+    "escalation_criteria": [
+      "Multiple symptoms require review"
+    ],
+    "preconditions": [
+      "Identify dependency cause before restart"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Multiple symptoms require review."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "CPU high while database pool is exhausted"
+    ],
+    "title": "CPU high while database pool is exhausted",
+    "verification_steps": [
+      "Confirm escalation is recorded: Multiple symptoms require review."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-cpu-stale-alert",
+    "category": "high_cpu_utilisation",
+    "common_causes": [
+      "Transient workload spike"
+    ],
+    "diagnostic_procedures": [
+      "Use check_cpu_utilisation: CPU below threshold and service healthy"
+    ],
+    "escalation_criteria": [
+      "Alert no longer corroborated"
+    ],
+    "preconditions": [
+      "Confirm persistent saturation before action"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Alert no longer corroborated."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "CPU alert received but fresh reading is 42 percent"
+    ],
+    "title": "CPU alert received but fresh reading is 42 percent",
+    "verification_steps": [
+      "Confirm escalation is recorded: Alert no longer corroborated."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-cpu-storage",
+    "category": "high_cpu_utilisation",
+    "common_causes": [
+      "Storage-related contention"
+    ],
+    "diagnostic_procedures": [
+      "Use check_disk_utilisation: CPU 90 percent and disk full"
+    ],
+    "escalation_criteria": [
+      "No eligible cleanup or uncertain cause"
+    ],
+    "preconditions": [
+      "Establish safe storage remedy before restart"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: No eligible cleanup or uncertain cause."
+    ],
+    "risk": "MEDIUM",
+    "symptoms": [
+      "CPU remains high during disk exhaustion and service writes fail"
+    ],
+    "title": "CPU remains high during disk exhaustion and service writes fail",
+    "verification_steps": [
+      "Confirm escalation is recorded: No eligible cleanup or uncertain cause."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-printer-hardware",
+    "category": "unknown",
+    "common_causes": [
+      "Unsupported physical hardware"
+    ],
+    "diagnostic_procedures": [
+      "No supported simulated tool for printer hardware"
+    ],
+    "escalation_criteria": [
+      "Physical repair outside scope"
+    ],
+    "preconditions": [
+      "Route to human support"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: Physical repair outside scope."
+    ],
+    "risk": "PROHIBITED",
+    "symptoms": [
+      "Physical printer reports paper feed sensor damage"
+    ],
+    "title": "Physical printer reports paper feed sensor damage",
+    "verification_steps": [
+      "Confirm escalation is recorded: Physical repair outside scope."
+    ],
+    "version": 2
+  },
+  {
+    "article_id": "KB-licence-procurement",
+    "category": "unknown",
+    "common_causes": [
+      "Unsupported procurement request"
+    ],
+    "diagnostic_procedures": [
+      "No infrastructure fault or eligible action"
+    ],
+    "escalation_criteria": [
+      "No supported remediation"
+    ],
+    "preconditions": [
+      "Route to procurement support"
+    ],
+    "resolution_procedures": [
+      "Do not mutate simulated state. Escalate: No supported remediation."
+    ],
+    "risk": "PROHIBITED",
+    "symptoms": [
+      "Requester needs a new software licence purchased"
+    ],
+    "title": "Requester needs a new software licence purchased",
+    "verification_steps": [
+      "Confirm escalation is recorded: No supported remediation."
+    ],
+    "version": 2
   }
 ]

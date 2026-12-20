@@ -1,4 +1,5 @@
 import sqlite3
+import logging
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -59,13 +60,21 @@ class Database:
 
     @contextmanager
     def transaction(self):
-        connection = sqlite3.connect(self.path, timeout=5)
+        try:
+            connection = sqlite3.connect(self.path, timeout=5)
+        except sqlite3.Error:
+            raise StorageError("SQLite connection failed") from None
         connection.row_factory = sqlite3.Row
+        events = []
         try:
             connection.execute("PRAGMA foreign_keys=ON")
             connection.execute("PRAGMA busy_timeout=5000")
             connection.execute("BEGIN IMMEDIATE")
+            has_audit = connection.execute("SELECT 1 FROM sqlite_master WHERE name='audit_events'").fetchone()
+            sequence = connection.execute("SELECT COALESCE(MAX(sequence),0) FROM audit_events").fetchone()[0] if has_audit else 0
             yield connection
+            if has_audit:
+                events = connection.execute("SELECT payload FROM audit_events WHERE sequence>? ORDER BY sequence", (sequence,)).fetchall()
             connection.commit()
         except sqlite3.Error:
             connection.rollback()
@@ -75,15 +84,27 @@ class Database:
             raise
         finally:
             connection.close()
+        logger = logging.getLogger("resolveai.operations")
+        if logger.handlers and events:
+            from resolveai.models.domain import AuditEvent
+            from resolveai.services.logging import log_event
+            for event in events:
+                log_event(logger, AuditEvent.model_validate_json(event["payload"]))
 
     def initialize(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            raise StorageError("SQLite directory unavailable") from None
         with self.transaction() as connection:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2):
                 raise StorageError("Unsupported schema version")
             if version == 0:
                 for statement in SCHEMA.split(";"):
                     if statement.strip():
                         connection.execute(statement)
                 connection.execute("PRAGMA user_version=1")
+            if version < 2:
+                connection.execute("ALTER TABLE incidents ADD COLUMN request_digest TEXT")
+                connection.execute("PRAGMA user_version=2")

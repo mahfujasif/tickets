@@ -54,3 +54,11 @@ def test_partial_basic_credentials_with_token_rejected():
         Settings(incident_backend="servicenow", servicenow_instance_url="https://example.invalid",
                  servicenow_username="synthetic", servicenow_token="synthetic-token",
                  servicenow_scope_ids="a"*32)
+
+
+@pytest.mark.parametrize("values", [{"pool_active": 11, "pool_capacity": 10},
+    {"disk_percent": 20, "capacity_bytes": 100, "eligible_temp_bytes": 21}])
+def test_target_capacity_invariants(values):
+    from resolveai.models.domain import TargetState
+    with pytest.raises(ValidationError):
+        TargetState(**values)

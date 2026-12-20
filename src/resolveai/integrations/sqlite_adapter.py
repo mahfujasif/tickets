@@ -1,5 +1,11 @@
 from datetime import timedelta
+import hashlib
+import json
 import logging
+from contextvars import ContextVar
+from functools import wraps
+from inspect import signature
+from time import perf_counter
 
 from pydantic import TypeAdapter
 
@@ -10,7 +16,50 @@ from resolveai.models.domain import (
 from resolveai.security.redaction import redact
 from resolveai.services.incident import check_transition
 from resolveai.services.logging import log_event
-from resolveai.storage.database import Conflict, Database, Denied, NotFound
+from resolveai.storage.database import Conflict, Database, Denied, NotFound, StorageError
+
+
+operation_started = ContextVar("operation_started", default=None)
+
+
+def audited(operation):
+    """Persist safe failure evidence after the operation transaction has rolled back."""
+    @wraps(operation)
+    def wrapped(self, *args, **kwargs):
+        token = operation_started.set(perf_counter())
+        try:
+            return operation(self, *args, **kwargs)
+        except (StorageError, ValueError) as exc:
+            recorded = False
+            try:
+                with self.db.transaction() as connection:
+                    arguments = signature(operation).bind(self, *args, **kwargs).arguments
+                    id = arguments.get("id")
+                    if "request_id" in arguments:
+                        row = connection.execute("SELECT id FROM incidents WHERE request_id=?", (arguments["request_id"],)).fetchone()
+                        id = row["id"] if row else None
+                    elif "operation_id" in arguments:
+                        row = connection.execute("SELECT ticket_id FROM remote_updates WHERE operation_id=?", (arguments["operation_id"],)).fetchone()
+                        id = row["ticket_id"] if row else None
+                    if connection.execute("SELECT 1 FROM incidents WHERE id=?", (id,)).fetchone():
+                        SQLiteIncidentAdapter.audit(connection, id, operation.__name__,
+                            status="denied" if isinstance(exc, Denied) else "failed",
+                            error=type(exc).__name__)
+                        recorded = True
+            except StorageError:
+                pass
+            if not recorded:
+                logger = logging.getLogger("resolveai.operations")
+                if logger.handlers:
+                    log_event(logger, AuditEvent(ticket_id="unregistered", correlation_id=new_id(),
+                        component="incident", event_type=operation.__name__,
+                        status="denied" if isinstance(exc, Denied) else "failed",
+                        decision_summary="Incident operation rejected before durable ticket audit",
+                        error=type(exc).__name__, duration_ms=int((perf_counter()-operation_started.get())*1000)))
+            raise
+        finally:
+            operation_started.reset(token)
+    return wrapped
 
 
 class SQLiteIncidentAdapter:
@@ -30,22 +79,22 @@ class SQLiteIncidentAdapter:
         return Incident.model_validate_json(row["payload"])
 
     @staticmethod
-    def audit(connection, id, event, correlation=None, status="success"):
+    def audit(connection, id, event, correlation=None, status="success", duration_ms=None, error=None):
+        started = operation_started.get()
+        if duration_ms is None and started is not None:
+            duration_ms = int((perf_counter()-started)*1000)
         audit = AuditEvent(ticket_id=id, correlation_id=correlation or new_id(),
                            component="incident", event_type=event, status=status,
-                           decision_summary=event)
+                           decision_summary=event, duration_ms=duration_ms, error=error)
         connection.execute("INSERT INTO audit_events(event_id,ticket_id,payload) VALUES(?,?,?)",
                            (audit.event_id, id, audit.model_dump_json()))
-        logger = logging.getLogger("resolveai.operations")
-        if logger.handlers:
-            log_event(logger, audit)
 
     @staticmethod
-    def insert(connection, incident, request_id):
+    def insert(connection, incident, request_id, request_digest=None):
         connection.execute(
-            "INSERT INTO incidents VALUES(?,?,?,?,?,?,?,?)",
+            "INSERT INTO incidents(id,number,request_id,backend,version,status,category,payload,request_digest) VALUES(?,?,?,?,?,?,?,?,?)",
             (incident.id, incident.number, request_id, incident.backend, incident.version,
-             incident.status, incident.category, incident.model_dump_json()),
+             incident.status, incident.category, incident.model_dump_json(), request_digest),
         )
 
     @staticmethod
@@ -76,27 +125,33 @@ class SQLiteIncidentAdapter:
         connection.execute("INSERT INTO work_notes VALUES(?,?,?)", (event_id, id, note.model_dump_json()))
         return True
 
+    @audited
     def create_incident(self, input: IncidentInput, request_id: str):
+        started = perf_counter()
         TypeAdapter(Identifier).validate_python(request_id)
         data = IncidentInput.model_validate(input.model_dump())
+        digest = request_digest(data)
         data.description = redact(data.description)
         data.title = redact(data.title)
         with self.db.transaction() as connection:
-            row = connection.execute("SELECT payload FROM incidents WHERE request_id=?", (request_id,)).fetchone()
+            row = connection.execute("SELECT payload,request_digest FROM incidents WHERE request_id=?", (request_id,)).fetchone()
             if row:
                 previous = Incident.model_validate_json(row["payload"])
                 if previous.backend != Backend.SQLITE:
                     raise Conflict("Request belongs to another backend")
+                if row["request_digest"] != digest:
+                    raise Conflict("Request ID reused with a conflicting or unverified original payload")
                 return previous
             incident = Incident(**data.model_dump(), number="INC-" + new_id())
-            self.insert(connection, incident, request_id)
-            self.audit(connection, incident.id, "intake", request_id)
+            self.insert(connection, incident, request_id, digest)
+            self.audit(connection, incident.id, "intake", request_id, duration_ms=int((perf_counter()-started)*1000))
             return incident
 
     def get_incident(self, id):
         with self.db.transaction() as connection:
             return self._get(connection, id)
 
+    @audited
     def list_incidents(self, filters: IncidentFilter):
         with self.db.transaction() as connection:
             rows = connection.execute(
@@ -107,6 +162,7 @@ class SQLiteIncidentAdapter:
             )
             return [Incident.model_validate_json(row["payload"]) for row in rows]
 
+    @audited
     def update_incident(self, id, patch: IncidentPatch, expected_version):
         changes = IncidentPatch.model_validate(patch.model_dump(exclude_unset=True)).model_dump(exclude_unset=True)
         for field in ("title", "description"):
@@ -123,6 +179,7 @@ class SQLiteIncidentAdapter:
         if group not in self.groups or (assignee is not None and assignee not in self.identities):
             raise Denied("Unapproved synthetic assignment")
 
+    @audited
     def assign_incident(self, id, group, assignee, expected_version):
         self._assignment(group, assignee)
         with self.db.transaction() as connection:
@@ -131,6 +188,7 @@ class SQLiteIncidentAdapter:
             self.audit(connection, id, "assignment")
             return incident
 
+    @audited
     def add_work_note(self, id, note, event_id):
         with self.db.transaction() as connection:
             incident = self._get(connection, id)
@@ -170,18 +228,22 @@ class SQLiteIncidentAdapter:
             self.audit(connection, id, "status_update")
             return updated
 
+    @audited
     def transition(self, id, status, expected_version):
         status = Status(status)
         if status in (Status.RESOLVED, Status.CLOSED, Status.ESCALATED):
             raise Denied("Use the dedicated lifecycle operation")
         return self._transition(id, status, expected_version)
 
+    @audited
     def resolve_incident(self, id, verification_id, expected_version):
         return self._transition(id, Status.RESOLVED, expected_version, verification_id)
 
+    @audited
     def close_incident(self, id, verification_id, expected_version):
         return self._transition(id, Status.CLOSED, expected_version, verification_id)
 
+    @audited
     def escalate_incident(self, id, reason, group, expected_version):
         return self._transition(id, Status.ESCALATED, expected_version, reason=reason, group=group)
 
@@ -189,3 +251,7 @@ class SQLiteIncidentAdapter:
 def evidence_stale(evidence, incident):
     now = utc_now()
     return not incident.created_at <= evidence.observed_at <= now or now - evidence.observed_at > timedelta(minutes=5)
+
+
+def request_digest(input: IncidentInput):
+    return hashlib.sha256(json.dumps(input.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()

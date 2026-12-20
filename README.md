@@ -36,7 +36,7 @@ tests/                offline unit and adapter contract tests
 scripts/              original smoke scripts
 ```
 
-Generation creates 500 synthetic inputs, 350 development and 150 held-out, with 50 scenario families assigned wholly to one split. Evaluator labels and initial target fixtures are stored separately. The manifest includes SHA-256 checksums, distributions and article versions. No generated ticket is uploaded to ServiceNow.
+Generation creates 500 synthetic inputs, 350 development and 150 held-out, with 50 curated technical lineages grouped into 28 related technical families assigned wholly to one split. Evaluator labels, fault/replay contracts and initial target fixtures are stored separately. The manifest includes SHA-256 checksums, distributions, leakage measures and article versions. No generated ticket is uploaded to ServiceNow. SQLite schema version 2 adds original creation request digests; legacy records without a digest reject request-ID reuse safely.
 
 ## Boundaries and limitations
 
