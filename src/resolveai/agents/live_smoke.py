@@ -20,9 +20,9 @@ def smoke_request(prompt, payload):
         evidence_json=json.dumps({"untrusted_evidence": payload}))
 
 
-def run_checks(settings, transport_factory, timeout_probe=False):
+def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=None):
     budget = ExecutionBudget("SYN-live-smoke", settings)
-    gateway = LLMGateway(settings, transport_factory(settings, allow_live=True), budget)
+    gateway = LLMGateway(settings, transport_factory(settings, allow_live=True), budget, diagnostic=diagnostic)
     registry = ToolRegistry()
     category = Category.PASSWORD_RESET
     tools = [tool for tool in registry.list_tools() if category in tool.target_types]
@@ -55,34 +55,64 @@ def run_checks(settings, transport_factory, timeout_probe=False):
             "tools": remediations, "required_verification_tools": {tool["id"]: required_diagnostics(tool["id"], category) for tool in remediations}}),
     ]
     passed = True
+    if diagnostic:
+        diagnostic.event("configuration", retries=settings.llm_max_retries, request_budget=settings.max_llm_requests, timeout=settings.llm_timeout)
     for prompt, schema, payload in checks:
         result = gateway.generate(smoke_request(prompt, payload), schema)
         error = result.error
         if error is None:
             try:
                 output = schema.model_validate(result.output)
-                valid = not suspicious(json.dumps(result.output))
+                rules = []
+                if suspicious(json.dumps(result.output)):
+                    rules.append("suspicious_output")
                 if schema == TriageOutput:
-                    valid &= (output.category == category and output.confidence >= CONFIDENCE_FLOOR
-                              and not output.contradictory and not output.missing_information and bool(output.symptoms)
-                              and all(item == "SYN-target" for item in output.target_references))
+                    if output.category != category:
+                        rules.append("expected_category")
+                    if output.confidence < CONFIDENCE_FLOOR:
+                        rules.append("confidence_floor")
+                    if output.contradictory or output.missing_information or not output.symptoms:
+                        rules.append("complete_consistent_symptoms")
+                    if any(item != "SYN-target" for item in output.target_references):
+                        rules.append("target_scope")
                 elif schema == DiagnosticPlan:
                     for choice in output.tools:
-                        valid &= choice.tool_id == "check_account_status" and choice.target_id in (None, "SYN-target")
+                        if choice.tool_id != "check_account_status" or choice.target_id not in (None, "SYN-target"):
+                            rules.append("diagnostic_tool_or_target")
                         registry.validate_parameters(choice.tool_id, choice.parameters)
                 elif schema == Diagnosis:
                     error = diagnosis_error(output, [observation])
+                    if error:
+                        rules.append("diagnosis_" + error.value.lower())
+                        if not output.evidence_ids or set(output.evidence_ids) != {observation.result_id}:
+                            rules.append("diagnostic_references")
+                        if any(c.evidence_id != observation.result_id or c.field not in observation.observations
+                               or type(c.value) is not type(observation.observations[c.field])
+                               or c.value != observation.observations[c.field] for c in output.support):
+                            rules.append("exact_observation_citation")
                 elif schema == ResolutionDraft:
-                    valid &= bool(output.action and output.action.tool_id == "initiate_password_reset"
-                        and output.action.target_id in (None, "SYN-target") and output.evidence_ids == ["SYN-observation"]
-                        and set(output.verification_tools) == set(required_diagnostics("initiate_password_reset", category))
-                        and [(item.article_id, item.version) for item in output.article_references] == [("KB-demo", 1)])
+                    if not output.action or output.action.tool_id != "initiate_password_reset" or output.action.target_id not in (None, "SYN-target"):
+                        rules.append("remediation_tool_or_target")
+                    if output.evidence_ids != ["SYN-observation"]:
+                        rules.append("diagnostic_references")
+                    if set(output.verification_tools) != set(required_diagnostics("initiate_password_reset", category)):
+                        rules.append("verification_tools")
+                    if [(item.article_id, item.version) for item in output.article_references] != [("KB-demo", 1)]:
+                        rules.append("article_references")
                     if output.action:
                         registry.validate_parameters(output.action.tool_id, output.action.parameters)
-                if not valid:
+                if rules and error is None:
                     error = Failure.INVALID_OUTPUT
             except (ValueError, RuntimeError):
                 error = Failure.INVALID_OUTPUT
+                rules = ["tool_parameters_or_schema"]
+            if diagnostic:
+                diagnostic.semantic(prompt.id, rules)
+        if diagnostic:
+            diagnostic.event("stage_result", stage=prompt.id, passed=error is None, attempts=result.attempts,
+                             duration_ms=result.duration_ms, error=error)
+            if error and diagnostic.first_production_failure is None:
+                diagnostic.first_production_failure = prompt.id
         passed &= report(prompt.id, result, error is None, error)
     invalid = smoke_request(TRIAGE, incident).model_copy(update={"evidence_json": "invalid JSON"})
     result = gateway.generate(invalid, TriageOutput)
@@ -105,12 +135,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--confirm-synthetic-live", action="store_true")
     parser.add_argument("--timeout-probe", action="store_true")
+    parser.add_argument("--diagnostic", action="store_true")
     args = parser.parse_args(argv)
     if not args.confirm_synthetic_live or os.environ.get("RESOLVEAI_LIVE_OLLAMA") != "1":
         print("Disabled. Separate explicit authorisation and both opt-in controls are required.")
         return 2
     try:
-        return run_checks(load_settings(), OllamaTransport, args.timeout_probe)
+        from resolveai.agents.diagnostic_output import SyntheticDiagnostics
+        return run_checks(load_settings(), OllamaTransport, args.timeout_probe,
+                          diagnostic=SyntheticDiagnostics() if args.diagnostic else None)
     except TransportFailure as exc:
         print("Configured model unavailable:", exc.code)
         return 1

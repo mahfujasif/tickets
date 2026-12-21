@@ -148,3 +148,15 @@ $env:RESOLVEAI_LIVE_OLLAMA = "1"
 An optional `--timeout-probe` runs a short timeout check within the shared request budget and must pass for a successful exit. The live invocation is excluded from pytest; mocked smoke tests cover its opt-in controls and results. It checks structured triage, diagnostic planning, exact diagnostic interpretation citations and remediation proposal contracts using synthetic evidence, plus a zero-dispatch invalid-input safety check. Each check reports attempts, duration and typed failures. The live module has not been executed. The run budget binds ticket, workflow and correlation identity, records issued knowledge fingerprints, and stops further model requests after a hard timeout. Durable accounting and evidence provenance remain Phase 06 dependencies. Mocked transport results are not live Llama 3.2 reliability evidence. Future agents must continue to treat retrieved/model content as untrusted; local application role controls are not production authentication.
 
 See [Phase 05 verification](docs/PHASE_05_AGENT_VERIFICATION.md) for actual offline evidence and limitations.
+
+### Live structured-output diagnosis (Prompt 06.2)
+
+The owner-reported live smoke run failed all four model-dependent checks. Offline validation remains intact, and the cause is pending live diagnostic evidence. After separate explicit approval, use the progressive synthetic probe:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.ollama_diagnostic --confirm-synthetic-live --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+`--diagnostic` may also be used with `resolveai.agents.live_smoke` and the two live opt-in controls. It enables bounded, masked response previews and safe validation/retry details. Ordinary runs do not display raw model responses. The probe compares generation, chat, JSON mode, native schema, minimal Pydantic output and production schemas. See the [Phase 05 verification](docs/PHASE_05_AGENT_VERIFICATION.md) for the reported failure, diagnostic method and offline evidence.

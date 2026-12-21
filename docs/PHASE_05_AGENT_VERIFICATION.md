@@ -1,4 +1,4 @@
-﻿# ResolveAI Phase 05 Agent Verification
+ï»¿# ResolveAI Phase 05 Agent Verification
 
 21 December 2026 | Apexon CP06 | Accepted Phase 04 baseline 4e9cf71
 
@@ -6,7 +6,7 @@
 
 **Overall verdict: CONDITIONAL PASS for individual agents and mocked LLM integration.** Five independently callable specialised agents, shared structured-output gateway, bounded in-memory run accounting, versioned prompts, narrow application capabilities, persisted agent audit and opt-in live smoke module are implemented. The final offline suite collected and passed 260 tests, including 202 accepted Phase 04 cases and 58 new Phase 05 cases. Actual configured Llama 3.2 model reliability and future persistent workflow orchestration are explicitly pending.
 
-The accepted Phase 02–04 services, data, original smoke scripts, retrieval config and index fingerprint remain intact. No live requests, real infrastructure access, dependency installation, commit or push occurred.
+The accepted Phase 02â€“04 services, data, original smoke scripts, retrieval config and index fingerprint remain intact. No live requests, real infrastructure access, dependency installation, commit or push occurred.
 
 ## 2. Agent architecture
 
@@ -60,7 +60,7 @@ agents/prompts.py contains immutable version 1 templates triage, diagnostic-plan
 
 ## 7. Structured output validation and deterministic checks
 
-- Triage accepts existing category/severity/priority enums, bounded fields, strict confidence and contradictory flags. Unknown category, contradiction with trusted target type, foreign target references and low confidence fail safely; missing details recommend await information. P1–P4 derives from S1–S4. Trusted severity/priority are never downgraded; critical/shared floor S2 (preserving trusted S1). Confidence floor 0.70, per architecture.
+- Triage accepts existing category/severity/priority enums, bounded fields, strict confidence and contradictory flags. Unknown category, contradiction with trusted target type, foreign target references and low confidence fail safely; missing details recommend await information. P1â€“P4 derives from S1â€“S4. Trusted severity/priority are never downgraded; critical/shared floor S2 (preserving trusted S1). Confidence floor 0.70, per architecture.
 - Knowledge uses actual frozen retrieval and rejects mismatched incident/correlation, corpus version, source IDs/versions and titles. Unknown/no-evidence returns typed failure; retrieved article text is untrusted and heuristic injection indicators escalate.
 - Diagnostic prevalidates the entire proposed plan before any call. It filters the nine read-only registry tools by target type; unknown/mutating tool, unrelated target and invalid parameters fail. Equivalent selections are deduplicated. Actual diagnostic results are reloaded from SQLite, scoped to current target version, ticket/correlation and five-minute freshness. Model support citations must refer to actual result IDs and exact field/value, including at least one abnormal observation; unsupported hypothesis, contradiction or low confidence escalates. Hypothesis text is advisory and not verified semantic proof.
 - Resolution validates all proposed evidence and article citations against actual supplied trusted results, exact parameters, target type and required verification tool set. ProposedAction is minted by application code. Policy preview is authoritative for eligibility, approval requirement and risk; the agent never receives mutation or approval functions.
@@ -127,7 +127,7 @@ All 202 accepted Phase 04 tests remain; 58 new gateway/agent tests cover correct
 | NFR05/11 untrusted data and safe outputs | sanitize, prompts, strict schemas, scoped readers, injection heuristics | test_malicious_model_output_is_rejected, test_knowledge_fabricated_citation_and_malicious_content, test_diagnostic_interpretation_validation | PASS for tool and agent contract boundary; no claim of complete detection |
 | NFR06/07/10 baseline config and portability | existing venv, Settings, static imports | pip check, full suite, frozen index and git diff | PASS |
 | FR10/13 workflow routing/closure | recommendations only | demo all incidents IN_PROGRESS | DEFERRED Phase 06 |
-| FR14–16 dashboard/metrics/feedback | Phase 07+ | outside scope | DEFERRED |
+| FR14â€“16 dashboard/metrics/feedback | Phase 07+ | outside scope | DEFERRED |
 
 AX02 live integration and held-out metrics remain pending. Actual model classification/diagnosis accuracy is not measured by scripted tests.
 
@@ -169,7 +169,7 @@ Git diff against 4e9cf71 lists no changes under data/, scripts/, or Phase 03 fro
 
 ## 17. Final verdict
 
-**CONDITIONAL PASS — individual agent foundation verified offline.** Live model qualification and whole-workflow orchestration are explicitly deferred. Phase 06 awaits explicit instruction.
+**CONDITIONAL PASS â€” individual agent foundation verified offline.** Live model qualification and whole-workflow orchestration are explicitly deferred. Phase 06 awaits explicit instruction.
 
 ## 18. Prompt 06.1 recovery and corrective verification (21 December 2026)
 
@@ -253,4 +253,39 @@ All original 260 tests remain, with 33 additional regressions. Git diff against 
 | Configured live model reliability | PENDING explicit approval |
 | Durable accounting, checkpoint and evidence binding | DEFERRED Phase 06 |
 
-**Updated overall verdict: CONDITIONAL PASS.** Individual-agent foundation and corrective requirements are verified offline. Live model qualification remains outstanding and must be independently approved. This section supersedes the historical execution counts in sections 10–17. Phase 06 remains pending explicit authorisation.
+**Updated overall verdict: CONDITIONAL PASS.** Individual-agent foundation and corrective requirements are verified offline. Live model qualification remains outstanding and must be independently approved. This section supersedes the historical execution counts in sections 10â€“17. Phase 06 remains pending explicit authorisation.
+
+## 19. Prompt 06.2 â€” Live structured output diagnosis (21 December 2026)
+
+Accepted offline baseline `fe5ccb4` had 293 passing tests. The project owner subsequently reported four live model checks failing with `invalid_output`, each after one attempt. Triage took 7544 ms and diagnostic planning 7327 ms. The invalid-input control passed with zero attempts. These are owner-reported observations, not independently reproduced measurements. The live qualification gate is open. No further live requests were made during Prompt 06.2.
+
+### Source findings
+
+- `OllamaTransport.invoke` sends a Pydantic JSON Schema dictionary as `ChatOllama(format=schema)` and joins string chunks from `model.stream`. Non-string chunks or more than 16000 bytes raise retryable INVALID_OUTPUT. HTTP rejection is classified MODEL_UNAVAILABLE, network failure CONNECTION and deadline/transport timeout TIMEOUT. Empty output reaches JSON parsing; there is no evidence yet that chunk assembly was incorrect.
+- `LLMGateway.generate` parses JSON with duplicate-key rejection, validates the supplied Pydantic schema, sanitises the result and validates it again. JSON syntax, missing fields, incorrect types, enum violations, extra keys and post-sanitisation schema failure map to retryable INVALID_OUTPUT. Validation rules are unchanged.
+- `live_smoke.run_checks` independently checks schema-valid output for expected category/confidence, diagnostic tool and target, exact observation citations, remediation parameters and evidence/verification references. These semantic rejections can also yield INVALID_OUTPUT, but do not enter the gateway retry loop. Therefore a smoke FAIL alone does not establish malformed JSON or Pydantic rejection.
+- The effective local configuration inspected offline is model llama3.2, timeout 45 seconds, retry count 1, six requests and 120-second deadline. The historic live invocation configuration is unknown. With retries enabled and sufficient budget, malformed JSON/schema output takes a corrective retry. Four one-attempt INVALID_OUTPUT results are consistent with semantic rejection or a historic zero-retry configuration. Budget exhaustion would ordinarily surface BUDGET_EXHAUSTED, and HTTP unsupported-format rejection normally MODEL_UNAVAILABLE. None of those explanations is established for the reported run.
+- Installed local versions: langchain-ollama 1.2.0, ollama 0.6.5, Pydantic 2.14.4. The installed ChatOllama format annotation supports blank, JSON mode and a schema dictionary. This establishes client-side type support only. The Phase 00 generation script uses non-streaming requests to the configured generation endpoint and the agent script uses basic ChatOllama tool binding without native JSON Schema. Their reported success does not establish native structured output support.
+
+### Instrumentation and progressive probes
+
+`diagnostic_output.py` implements console-only synthetic diagnostic events. Raw content remains disabled in normal operation. Explicit `--diagnostic` with the live opt-in controls enables a maximum 2048-character structural preview with unknown tokens masked. Only schema vocabulary, fixed synthetic tokens and punctuation are retained. Response type and length, JSON line/column, bounded Pydantic error locations and types, HTTP status, semantic failed-rule IDs, attempt classification and retry decision are reported. Exception input, exception messages, unknown field names, endpoint values and credentials are excluded. Preview is deliberately lossy for confidentiality. It cannot guarantee detection of every secret that coincides with ordinary schema vocabulary.
+
+`ollama_diagnostic.py` stages A direct non-streaming generation, B basic ChatOllama, C JSON mode, D non-streaming native schema, E the production streaming gateway with the same minimal Pydantic schema, F actual triage and G diagnostic plan, interpretation and resolution. A-D are single-attempt isolation probes. A-E share a six-request ceiling; F/G are a separate synthetic agent run with the existing shared budget and one corrective retry maximum. A hard timeout or budget exhaustion in the elementary group stops later groups. The first failing stage is reported; individual production semantic checks identify their failed rules. D/E compare the same native schema with non-streaming versus streaming paths and manual versus Pydantic validation. Exact source-level causes may still require comparing the observed outputs. There is no provider/model fallback or workflow budget increase.
+
+After separate explicit approval, use:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.ollama_diagnostic --confirm-synthetic-live --diagnostic
+.venv\Scripts\python.exe -m resolveai.agents.live_smoke --confirm-synthetic-live --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+The second command is an optional focused repeat, not required if the progressive probe already provides sufficient evidence. A failure at A/B directs investigation to transport/configuration, C to JSON mode, D to native schema support, E to streaming/validation differences, and F/G to production schema complexity or semantic grounding. Select a correction only after observing the first failure. Possible subsequent corrections include explicitly compatible JSON mode with unchanged local Pydantic validation, targeted prompt/schema presentation refinement, or a streaming assembly correction if demonstrated. No live compatibility fix is claimed.
+
+### Offline verification
+
+15 new tests exercise failure classification, redacted previews, missing/enum/type errors, retries, semantic failure without retry, stages and first-failure reporting, opt-in guard, actual mocked HTTP/chat mode construction and HTTP 400 handling. No live requests, dependency installation, ServiceNow access, data changes, frozen retrieval changes, commits or pushes occurred. `pip check` reported no broken requirements. The complete suite passed 308 tests in 32.57 seconds, and the final rerun after refining the D/E comparison passed all 308 in 29.12 seconds (zero failures, errors or skips). The final focused diagnostic tests passed 15 in 5.51 seconds. Original smoke scripts and accepted data/frozen retrieval files show no changes against `fe5ccb4`.
+
+**Verdict: diagnostic preparation verified offline; live structured output qualification remains unresolved.** Phase 06 remains pending explicit authorisation. The earlier offline conditional pass is not evidence of live compatibility.
