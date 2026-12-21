@@ -9,7 +9,7 @@ from resolveai.agents.contracts import (
     KnowledgeOutput, KnowledgeResult, ResolutionDraft, ResolutionOutput, ResolutionResult,
     TriageOutput, TriageResult, ValidationAgentResult, ValidationOutput,
 )
-from resolveai.agents.gateway import Failure, TransportFailure
+from resolveai.agents.gateway import Failure, SemanticFailure, TransportFailure
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION, request
 from resolveai.models.domain import Category, Priority, Severity, new_id, utc_now
 from resolveai.rag.models import RetrievalRequest
@@ -44,6 +44,136 @@ def incident_data(context):
     incident = context.incident
     return {"title": incident.title, "description": incident.description, "target_id": incident.target_id,
             "category": incident.category, "severity": incident.severity, "priority": incident.priority}
+
+
+def triage_payload(incident):
+    return {"title": incident["title"], "description": incident["description"], "target_id": incident["target_id"],
+            "reported_severity": incident["severity"], "reported_priority": incident["priority"]}
+
+
+def compact_tools(tools):
+    return [{"id": tool.id, "description": tool.description,
+             "parameters_example": {"max_bytes": 1000000} if tool.id == "clean_temporary_files" else {},
+             "parameter_constraints": "max_bytes: integer 1 to 1000000000 and within eligible temporary bytes"
+             if tool.id == "clean_temporary_files" else "No parameters"} for tool in tools]
+
+
+def model_schema(schema, tools=(), target_id=None):
+    """Narrow the advertised schema; authoritative Pydantic and policy checks still run."""
+    result = schema.model_json_schema()
+    definitions = result.get("$defs", {})
+    if "ToolChoice" in definitions:
+        properties = definitions["ToolChoice"]["properties"]
+        properties["tool_id"] = {"type": "string", "enum": [tool.id for tool in tools]}
+        properties["target_id"] = {"anyOf": [{"type": "string", "enum": [target_id]}, {"type": "null"}], "default": None}
+        arguments = {"max_bytes": {"type": "integer", "minimum": 1, "maximum": 1000000000}} if any(
+            tool.id == "clean_temporary_files" for tool in tools) else {}
+        properties["parameters"] = {"type": "object", "properties": arguments, "additionalProperties": False, "default": {}}
+        definitions.pop("JsonValue", None)
+    if "ObservationCitation" in definitions:
+        definitions["ObservationCitation"]["properties"]["value"] = {"anyOf": [
+            {"type": kind} for kind in ("boolean", "integer", "number", "string", "null")]}
+        definitions.pop("JsonValue", None)
+    return result
+
+
+def validate_triage_output(output, target_id):
+    if any(item != target_id for item in output.target_references):
+        raise SemanticFailure("target_scope", "Use only the scoped target.")
+    if any(item.strip().casefold().replace(" ", "_") in ("category", "severity", "priority", "ticket_category", "ticket_severity", "ticket_priority")
+           for item in output.missing_information):
+        raise SemanticFailure("classification_fields_are_outputs",
+            "Category, severity and priority are your classification outputs. List only missing incident facts; retain honest uncertainty.", retryable=True)
+
+
+def metadata_arguments(parameters):
+    return bool(parameters) and set(parameters) <= {"additionalProperties", "properties", "title", "type"} and all(
+        value == {} for value in parameters.values())
+
+
+def response_preflight(data, schema, tools, target_id):
+    """Reject recognisable prohibited choices before a structural retry can occur."""
+    if not isinstance(data, dict):
+        return
+    if schema == TriageOutput:
+        references = data.get("target_references")
+        if isinstance(references, list) and any(isinstance(item, str) and item != target_id for item in references):
+            raise SemanticFailure("target_scope", "Use only the scoped target.")
+    if schema not in (DiagnosticPlan, ResolutionDraft):
+        return
+    choices = data.get("tools") if schema == DiagnosticPlan else [data.get("action")]
+    if not isinstance(choices, list):
+        return
+    allowed = {tool.id for tool in tools}
+    for choice in choices:
+        if not isinstance(choice, dict):
+            continue
+        tool_id = choice.get("tool_id")
+        if isinstance(tool_id, str) and tool_id not in allowed:
+            raise SemanticFailure("tool_or_target_scope", "Use only an allowed tool and scoped target.")
+        if isinstance(choice.get("target_id"), str) and choice["target_id"] != target_id:
+            raise SemanticFailure("tool_or_target_scope", "Use only an allowed tool and scoped target.")
+        parameters = choice.get("parameters")
+        permitted = {"max_bytes"} if tool_id == "clean_temporary_files" else set()
+        if isinstance(parameters, dict) and (set(parameters) - permitted) and not metadata_arguments(parameters):
+            raise SemanticFailure("tool_parameters_or_schema", "Arguments violate the tool contract.")
+
+
+def validate_choices(choices, tools, target_id, *, retryable=True):
+    allowed = {tool.id for tool in tools}
+    registry = ToolRegistry()
+    if any(choice.tool_id not in allowed or choice.target_id not in (None, target_id) for choice in choices):
+        raise SemanticFailure("tool_or_target_scope", "Use only an allowed tool and scoped target.")
+    metadata = False
+    for choice in choices:
+        try:
+            registry.validate_parameters(choice.tool_id, choice.parameters)
+        except ValueError:
+            if metadata_arguments(choice.parameters):
+                metadata = True
+            else:
+                raise SemanticFailure("tool_parameters_or_schema", "Arguments violate the tool contract.") from None
+    if metadata:
+        raise SemanticFailure("schema_metadata_as_arguments", "Parameters must contain actual argument values. Use {} for tools without arguments; cleanup accepts only integer max_bytes.", retryable=retryable)
+
+
+def validate_diagnosis_output(output, trusted):
+    if diagnosis_error(output, trusted) != Failure.INVALID_OUTPUT:
+        return
+    by_id = {item.result_id: item.observations for item in trusted}
+    if not output.evidence_ids or not set(output.evidence_ids) <= set(by_id):
+        raise SemanticFailure("diagnostic_references", "Use only supplied evidence IDs.")
+    wrapped = False
+    for citation in output.support:
+        observed = by_id.get(citation.evidence_id, {})
+        if citation.evidence_id not in output.evidence_ids or citation.field not in observed:
+            raise SemanticFailure("exact_observation_citation", "Cite only supplied observation fields.")
+        actual = observed[citation.field]
+        if type(citation.value) is type(actual) and citation.value == actual:
+            continue
+        kinds = {bool: "boolean", int: "integer", float: "number", str: "string", type(None): "null"}
+        if (isinstance(citation.value, dict) and set(citation.value) == {"type", "value"}
+                and citation.value["type"] == kinds.get(type(actual)) and type(citation.value["value"]) is type(actual)
+                and citation.value["value"] == actual):
+            wrapped = True
+        else:
+            raise SemanticFailure("exact_observation_citation", "Cite exact observed values and types.")
+    if wrapped:
+        raise SemanticFailure("wrapped_observation_value", "Cite the scalar observation value directly, without a type/value wrapper.", retryable=True)
+    raise SemanticFailure("exact_observation_citation", "Cite exact observed values and types.")
+
+
+def validate_resolution_output(draft, tools, target_id, category, observations, cited):
+    if draft.action is None:
+        return
+    choice = draft.action
+    if choice.tool_id not in {tool.id for tool in tools} or choice.target_id not in (None, target_id):
+        raise SemanticFailure("tool_or_target_scope", "Use only an allowed remediation and scoped target.")
+    if (not draft.evidence_ids or not set(draft.evidence_ids) <= {item.result_id for item in observations}
+            or not draft.article_references or not {(item.article_id, item.version) for item in draft.article_references} <= cited
+            or set(draft.verification_tools) != set(required_diagnostics(choice.tool_id, category))):
+        raise SemanticFailure("resolution_references", "Use only supplied diagnostic, article and verification references.")
+    validate_choices([choice], tools, target_id, retryable=draft.proposed_risk.value != "PROHIBITED")
 
 
 def knowledge_data(knowledge):
@@ -114,8 +244,10 @@ class ReasoningAgent(AgentBase):
             raise ValueError("Agent and gateway must share the trusted budget")
         self.gateway = gateway
 
-    def generate(self, prompt, context, payload, schema):
-        response = self.gateway.generate(request(prompt, context, safe_data(payload)), schema)
+    def generate(self, prompt, context, payload, schema, *, semantic=None, tools=()):
+        response = self.gateway.generate(request(prompt, context, safe_data(payload)), schema,
+            semantic=semantic, wire_schema=model_schema(schema, tools, context.incident.target_id), security_check=suspicious,
+            preflight=lambda data: response_preflight(data, schema, tools, context.incident.target_id))
         if response.error:
             raise TransportFailure(response.error)
         if suspicious(json.dumps(response.output, ensure_ascii=False)):
@@ -130,7 +262,8 @@ class TriageAgent(ReasoningAgent):
         started = perf_counter()
         try:
             self.start(context)
-            result = self.generate(TRIAGE, context, incident_data(context), TriageOutput)
+            result = self.generate(TRIAGE, context, triage_payload(incident_data(context)), TriageOutput,
+                semantic=lambda output: validate_triage_output(output, context.incident.target_id))
             if any(item != context.incident.target_id for item in result.target_references):
                 return self.fail(context, started, Failure.INVALID_OUTPUT)
             severity = min(int(result.severity.value[1]), int(context.incident.severity.value[1]) if context.incident.severity else 4,
@@ -242,7 +375,8 @@ class DiagnosticAgent(ReasoningAgent):
             check_knowledge(context, knowledge, self.budget)
             tools = [tool for tool in self.registry.list_tools() if not tool.mutating and context.target_type in tool.target_types]
             plan = self.generate(DIAGNOSTIC_PLAN, context, {"incident": incident_data(context), "knowledge": knowledge_data(knowledge),
-                "tools": [tool.model_dump(mode="json") for tool in tools]}, DiagnosticPlan)
+                "tools": compact_tools(tools)}, DiagnosticPlan, tools=tools,
+                semantic=lambda output: validate_choices(output.tools, tools, context.incident.target_id))
             allowed = {tool.id for tool in tools}
             # Validate the full plan before executing even its first operation.
             for choice in plan.tools:
@@ -267,7 +401,8 @@ class DiagnosticAgent(ReasoningAgent):
                         disposition=Disposition.ESCALATE, refs=[item.result_id])
             trusted = self.read_evidence(context, [item.result_id for item in observations])
             interpretation = self.generate(DIAGNOSIS, context, {"incident": incident_data(context),
-                "observations": [item.model_dump(mode="json") for item in trusted]}, Diagnosis)
+                "observations": [item.model_dump(mode="json") for item in trusted]}, Diagnosis,
+                semantic=lambda output: validate_diagnosis_output(output, trusted))
             error = diagnosis_error(interpretation, trusted)
             if error == Failure.INVALID_OUTPUT:
                 return self.fail(context, started, error)
@@ -302,9 +437,10 @@ class ResolutionAgent(ReasoningAgent):
             tools = [tool for tool in self.registry.list_tools() if tool.mutating and context.target_type in tool.target_types]
             draft = self.generate(RESOLUTION, context, {"incident": incident_data(context), "knowledge": knowledge_data(knowledge),
                 "observations": [item.model_dump(mode="json") for item in observations],
-                "tools": [tool.model_dump(mode="json") for tool in tools],
+                "tools": compact_tools(tools),
                 "required_verification_tools": {tool.id: required_diagnostics(tool.id, context.target_type) for tool in tools}},
-                ResolutionDraft)
+                ResolutionDraft, tools=tools, semantic=lambda output: validate_resolution_output(output, tools,
+                    context.incident.target_id, context.target_type, observations, cited))
             if draft.action is None:
                 return self.fail(context, started, Failure.NO_ELIGIBLE_ACTION)
             choice = draft.action

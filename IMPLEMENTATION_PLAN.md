@@ -66,3 +66,7 @@ See [PHASE_05_AGENT_VERIFICATION.md](docs/PHASE_05_AGENT_VERIFICATION.md). Five 
 Phase 06 dependencies confirmed by the corrective gate: persist cumulative LLM/node/tool counters, workflow/ticket/correlation identity and evidence provenance across checkpoints; reconcile active deadlines and approval pauses; route exhaustion safely and prevent duplicate resume. No execution limit increase or orchestration implementation was introduced.
 
 Prompt 06.2 live qualification update: the owner reported four live model-dependent smoke failures with one attempt each. The progressive synthetic compatibility probe and masked diagnostic instrumentation are implemented and verified offline. Live root cause and qualification remain unresolved pending separately approved execution. Phase 06 has not begun.
+
+Phase 05 live semantic correction: owner-reported elementary compatibility probes passed; all four production responses failed semantic validation. V2 prompts, compact scoped tool schemas, scalar citation schema and shared semantic correction are implemented. The transport/model and limits remain unchanged. Live production qualification awaits separately approved retest; Phase 06 has not begun.
+
+Corrective offline gate evidence: 325 tests collected and passed in 31.69 seconds, including all 308 baseline tests and 17 new regressions. Seven offline demonstration cases completed. CONDITIONAL PASS for the offline corrective implementation, with live production semantic qualification unresolved.

@@ -5,7 +5,8 @@ import os
 
 from resolveai.agents.contracts import Diagnosis, DiagnosticPlan, ResolutionDraft, TriageOutput
 from resolveai.agents.gateway import ExecutionBudget, Failure, LLMGateway, LLMRequest, OllamaTransport, TransportFailure
-from resolveai.agents.individual import diagnosis_error, suspicious, CONFIDENCE_FLOOR
+from resolveai.agents.individual import (diagnosis_error, suspicious, CONFIDENCE_FLOOR, compact_tools,
+    model_schema, triage_payload, validate_triage_output, validate_choices, validate_diagnosis_output, validate_resolution_output, response_preflight)
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION
 from resolveai.config.settings import load_settings
 from resolveai.models.domain import Category, KnowledgeArticle, Risk, utc_now
@@ -26,7 +27,7 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
     registry = ToolRegistry()
     category = Category.PASSWORD_RESET
     tools = [tool for tool in registry.list_tools() if category in tool.target_types]
-    incident = {"title": "Expired password", "description": "Sign-in reports expired password",
+    incident = {"title": "Expired password", "description": "One user reports sign-in blocked by an explicit expired-password message. Other users and services are working.",
                 "target_id": "SYN-target", "category": None, "severity": "S3", "priority": "P3"}
     article = KnowledgeArticle(article_id="KB-demo", version=1, title="Expired password", category=category,
         symptoms=["Expired password at sign-in"], common_causes=["Credential expiry"],
@@ -44,21 +45,26 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
         observations={"locked": False, "enabled": True, "privileged": False, "identity_verified": True,
                       "reset_complete": False, "auth_ok": False})
     observations = [observation.model_dump(mode="json")]
-    diagnostics = [tool.model_dump(mode="json") for tool in tools if not tool.mutating]
-    remediations = [tool.model_dump(mode="json") for tool in tools if tool.mutating]
+    diagnostics = [tool for tool in tools if not tool.mutating]
+    remediations = [tool for tool in tools if tool.mutating]
     classified = {**incident, "category": category}
     checks = [
-        (TRIAGE, TriageOutput, incident),
-        (DIAGNOSTIC_PLAN, DiagnosticPlan, {"incident": classified, "knowledge": knowledge, "tools": diagnostics}),
-        (DIAGNOSIS, Diagnosis, {"incident": classified, "observations": observations}),
+        (TRIAGE, TriageOutput, triage_payload(incident), (), lambda output: validate_triage_output(output, "SYN-target")),
+        (DIAGNOSTIC_PLAN, DiagnosticPlan, {"incident": classified, "knowledge": knowledge, "tools": compact_tools(diagnostics)}, diagnostics,
+            lambda output: validate_choices(output.tools, diagnostics, "SYN-target")),
+        (DIAGNOSIS, Diagnosis, {"incident": classified, "observations": observations}, (),
+            lambda output: validate_diagnosis_output(output, [observation])),
         (RESOLUTION, ResolutionDraft, {"incident": classified, "knowledge": knowledge, "observations": observations,
-            "tools": remediations, "required_verification_tools": {tool["id"]: required_diagnostics(tool["id"], category) for tool in remediations}}),
+            "tools": compact_tools(remediations), "required_verification_tools": {tool.id: required_diagnostics(tool.id, category) for tool in remediations}}, remediations,
+            lambda output: validate_resolution_output(output, remediations, "SYN-target", category, [observation], {("KB-demo", 1)})),
     ]
     passed = True
     if diagnostic:
         diagnostic.event("configuration", retries=settings.llm_max_retries, request_budget=settings.max_llm_requests, timeout=settings.llm_timeout)
-    for prompt, schema, payload in checks:
-        result = gateway.generate(smoke_request(prompt, payload), schema)
+    for prompt, schema, payload, allowed_tools, semantic in checks:
+        result = gateway.generate(smoke_request(prompt, payload), schema, semantic=semantic,
+            wire_schema=model_schema(schema, allowed_tools, "SYN-target"), security_check=suspicious,
+            preflight=lambda data: response_preflight(data, schema, allowed_tools, "SYN-target"))
         error = result.error
         if error is None:
             try:

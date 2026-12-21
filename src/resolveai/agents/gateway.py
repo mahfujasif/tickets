@@ -40,6 +40,13 @@ class TransportFailure(RuntimeError):
         self.http_status = http_status
 
 
+class SemanticFailure(TransportFailure):
+    """A deterministic validation failure with application-authored feedback."""
+    def __init__(self, rule, feedback, *, retryable=False):
+        super().__init__(Failure.INVALID_OUTPUT, retryable, detail="semantic_validation")
+        self.rule, self.feedback = rule, feedback
+
+
 class ExecutionBudget:
     """One trusted application-owned object per run; counters are never model inputs."""
     def __init__(self, correlation_id, settings: Settings | None = None, clock=perf_counter):
@@ -221,7 +228,7 @@ class LLMGateway:
         self.logger = logger or logging.getLogger("resolveai.operations")
         self.diagnostic = diagnostic
 
-    def generate(self, request: LLMRequest, schema: type[BaseModel]) -> LLMResponse:
+    def generate(self, request: LLMRequest, schema: type[BaseModel], *, semantic=None, wire_schema=None, security_check=None, preflight=None) -> LLMResponse:
         request = LLMRequest.model_validate(request.model_dump())
         started = perf_counter()
         diagnostic = self.diagnostic if all(value.startswith("SYN-") for value in
@@ -229,6 +236,7 @@ class LLMGateway:
         attempts = 0
         error = Failure.INVALID_INPUT
         output = None
+        feedback = ""
         try:
             payload = json.loads(request.evidence_json, object_pairs_hook=unique_object)
             if not isinstance(payload, dict):
@@ -260,8 +268,10 @@ class LLMGateway:
                     instructions = request.instructions
                     if attempt:
                         instructions += "\nReturn only a valid JSON object matching the schema. Previous attempt failed validation or transport."
+                        if feedback:
+                            instructions += "\nValidation feedback: " + feedback
                     raw = _bounded_invoke(self.transport, instructions, evidence,
-                                          schema.model_json_schema(), timeout, self.budget)
+                                          wire_schema if wire_schema is not None else schema.model_json_schema(), timeout, self.budget)
                     if diagnostic:
                         diagnostic.response(raw, schema)
                     if not isinstance(raw, str) or len(raw.encode("utf-8")) > 16000:
@@ -269,18 +279,34 @@ class LLMGateway:
                     if self.budget.remaining <= 0:
                         raise TransportFailure(Failure.BUDGET_EXHAUSTED)
                     detail = "empty_response" if not raw.strip() else "json_parse"
+                    if security_check and security_check(raw):
+                        raise TransportFailure(Failure.SECURITY_CONCERN)
                     parsed = json.loads(raw, object_pairs_hook=unique_object)
+                    if security_check and security_check(json.dumps(parsed, ensure_ascii=False)):
+                        raise TransportFailure(Failure.SECURITY_CONCERN)
+                    if preflight:
+                        preflight(parsed)
                     detail = "schema_validation"
                     validated = schema.model_validate(parsed).model_dump(mode="json")
                     detail = "sanitized_schema_validation"
                     output = schema.model_validate(sanitize(validated)).model_dump(mode="json")
+                    if semantic:
+                        semantic(schema.model_validate(output))
                     detail = "validated"
                     error = None
                 except (ValidationError, ValueError) as exc:
+                    output = None
                     error, retryable = Failure.INVALID_OUTPUT, True
                     if diagnostic:
                         diagnostic.validation(detail, exc, schema)
+                except SemanticFailure as exc:
+                    output = None
+                    error, retryable = exc.code, exc.transient
+                    detail, feedback = exc.detail, exc.feedback
+                    if diagnostic:
+                        diagnostic.semantic(request.template_id, [exc.rule], retryable=retryable)
                 except TransportFailure as exc:
+                    output = None
                     error, retryable = exc.code, exc.transient
                     detail = exc.detail or "transport_or_budget"
                     if diagnostic and exc.http_status is not None:
@@ -290,6 +316,7 @@ class LLMGateway:
                 except ConnectionError:
                     error, retryable = Failure.CONNECTION, True
                 except Exception:
+                    output = None
                     error = Failure.MODEL_UNAVAILABLE
                 self._log(request, attempts if reserved else None, error, attempt_start)
                 if diagnostic:

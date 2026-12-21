@@ -160,3 +160,7 @@ Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
 ```
 
 `--diagnostic` may also be used with `resolveai.agents.live_smoke` and the two live opt-in controls. It enables bounded, masked response previews and safe validation/retry details. Ordinary runs do not display raw model responses. The probe compares generation, chat, JSON mode, native schema, minimal Pydantic output and production schemas. See the [Phase 05 verification](docs/PHASE_05_AGENT_VERIFICATION.md) for the reported failure, diagnostic method and offline evidence.
+
+### Production semantic correction
+
+The owner-reported progressive live run passed stages A-E but failed each production semantic check. V2 prompts describe category/impact outputs, compact tool value examples and exact scalar observation citations. The model-facing schema is narrowed to scoped tool IDs, trusted target references, bounded cleanup parameters and scalar evidence values; full authoritative validation is retained. A single shared corrective retry can repair known format misunderstandings, within the existing six-request run limit. Prohibited choices, incorrect evidence and injection fail closed. Retest using the progressive command above only after separate explicit approval. Live production qualification is still pending.

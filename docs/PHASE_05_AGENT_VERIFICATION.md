@@ -289,3 +289,77 @@ The second command is an optional focused repeat, not required if the progressiv
 15 new tests exercise failure classification, redacted previews, missing/enum/type errors, retries, semantic failure without retry, stages and first-failure reporting, opt-in guard, actual mocked HTTP/chat mode construction and HTTP 400 handling. No live requests, dependency installation, ServiceNow access, data changes, frozen retrieval changes, commits or pushes occurred. `pip check` reported no broken requirements. The complete suite passed 308 tests in 32.57 seconds, and the final rerun after refining the D/E comparison passed all 308 in 29.12 seconds (zero failures, errors or skips). The final focused diagnostic tests passed 15 in 5.51 seconds. Original smoke scripts and accepted data/frozen retrieval files show no changes against `fe5ccb4`.
 
 **Verdict: diagnostic preparation verified offline; live structured output qualification remains unresolved.** Phase 06 remains pending explicit authorisation. The earlier offline conditional pass is not evidence of live compatibility.
+
+## 20. Production semantic correction — owner live diagnostic follow-up (21 December 2026)
+
+Baseline `bba3566`. The owner reported the following live results from the authorised synthetic diagnostic. Codex did not reproduce them or make additional live requests during this correction.
+
+| Stage | Owner-reported result | Duration (ms) |
+|---|---|---:|
+| A generate | PASS | 525 |
+| B chat | PASS | 925 |
+| C JSON mode | PASS | 1419 |
+| D native schema | PASS | 1381 |
+| E minimal Pydantic | PASS | 1296 |
+| F triage | FAIL semantic | 6439 |
+| G diagnostic plan | FAIL semantic | 4628 |
+| G diagnostic interpretation | FAIL semantic | 8054 |
+| G resolution proposal | FAIL semantic | 7768 |
+| Invalid input | PASS, zero model requests | — |
+
+Owner-reported exit code 1, first failed stage triage. All four production responses passed gateway structural validation; the elementary probes establish reported live connectivity, JSON mode, native schema and minimal Pydantic compatibility. Transport/provider/model are unchanged. The remaining qualification issue is production semantic adherence, not an established transport defect.
+
+### Confirmed failure mechanisms and changes
+
+| Observed failure | Source inspection and corrective change |
+|---|---|
+| Triage returned unknown, S1/P1, and listed Category, Severity and Priority as missing | The previous prompt named enums but lacked category definitions and did not distinguish outputs from user inputs. The previous triage payload included null category and severity/priority fields. V2 prompt explains categories, impact levels and genuine missing information; shared triage payload omits category and labels reported severity/priority as context. Synthetic smoke ticket clarifies single-user impact and explicit expired-password symptom. The expected category, confidence floor, and deterministic severity/priority floor are preserved. |
+| Diagnostic and resolution parameters contained JSON-schema keys with empty objects | The previous tool catalogue included full parameter and observation schema definitions and the wire schema used recursive arbitrary JsonValue dictionaries. The compact shared catalogue now contains tool IDs, purpose, parameter value examples and constraints. The advertised schema narrows IDs to scoped tools, target to trusted target or null, and parameters to an empty object or bounded cleanup max_bytes. Existing Pydantic and ToolRegistry contracts still validate actual output. No metadata is stripped or accepted as valid arguments. |
+| Diagnostic citation contained `{ "type": "boolean", "value": false }` | `ObservationCitation.value` was JsonValue, which accepted nested dictionaries structurally, but `diagnosis_error` requires exact type and value equality with persisted scalar observation. The model-facing schema now advertises scalar boolean/integer/number/string/null only and V2 prompt shows a scalar citation. An exact wrapper is rejected and may receive one corrective attempt; a false, unrelated, stale or fabricated value is not converted or repaired by Python. |
+| All four failures were outside the gateway retry loop | `LLMGateway.generate` now accepts deterministic semantic validation, scoped model-facing schema, security check and preflight callbacks. `SemanticFailure` carries application-defined rule and concise feedback. Eligible semantic rejection consumes the same single retry allowance as structural or transient rejection. Failed output is cleared and never forwarded to tools. |
+
+The source mechanisms explain why the observed outputs were structurally accepted but subsequently rejected. They do not establish why this particular model chose those outputs, and no live evidence yet establishes that prompt/schema changes improve adherence. Model reasoning limitations and response variability remain hypotheses. Plain low confidence, genuinely missing data, contradictory diagnosis, unknown category or wrong category remain safe escalation/await-information outcomes. The smoke retains its expected classification/action and evidence checks; a wrong category alone is not a corrective formatting error.
+
+### Retry and safety details
+
+Corrective feedback is restricted to known format misunderstandings: classification fields incorrectly listed as missing, the observed empty schema-metadata argument pattern, and an exact nested scalar citation for a real supplied evidence ID and field. Wrong scalar values, invented evidence, wrong target, unknown/prohibited tools, arbitrary argument keys, suspicious/injection content and deterministic policy denials do not get semantic retries. Preflight rejects recognisable scope or prohibited argument violations even when a response is otherwise structurally malformed. Security checks run before and after JSON parsing. Genuine uncertainty is preserved. Policy preview still runs only after a valid proposal, and execution remains separate behind the Phase 04 controlled executor and approval gates.
+
+The existing one-retry loop handles all retry classes together, counting each attempt in the shared six-request budget (including any rejected attempt). No nested retry loop, budget increase or timeout increase. A hard timeout seals the budget, and exhaustion blocks subsequent dispatch. Routine path remains four requests; at most two additional attempts fit in a full routine sequence. If additional corrections exceed the budget, the agent fails closed. Feedback contains fixed rule-specific instructions only, not raw model content. The diagnostic event reports semantic eligibility and the following attempt event reports the actual retry decision, including configuration and budget rejection.
+
+Smoke and progressive diagnostic F/G now use the same compact payload helpers, schema builder and semantic validation functions as production reasoning agents. Synthetic smoke evidence remains locally invented and its expected results remain unchanged. In production, target, ticket, correlation and state version are bound from application context; persisted diagnostic evidence is reread through the existing capability enforcing association, freshness and version. The final exact observation checks and policy preview remain mandatory. No diagnostic or remediation commands are executed by the live smoke.
+
+### Regression tests
+
+`tests/test_semantic_correction.py` reproduces all four observed response patterns, validates successful corrective attempts in the smoke, repeated semantic rejection and combined structural/transient/semantic retry limits, exhaustion, trusted target and argument binding, compact/narrow wire schema, scalar citation correction, prohibited or unrelated choices, malformed injection, incorrect observation wrapper, and unsafe remediation arguments. Tests use scripted responses and isolated simulated infrastructure only.
+
+### Separately approved retest
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.ollama_diagnostic --confirm-synthetic-live --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+If focused production checks alone are needed, the following reuses the corrected path without elementary stages:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.live_smoke --confirm-synthetic-live --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+The optional timeout probe consumes remaining shared budget and is not required for this semantic retest. No live qualification success is claimed. Phase 06 remains pending explicit authorisation.
+
+### Final offline execution evidence
+
+| Check | Actual result |
+|---|---|
+| Dependency check (`-m pip check`) | No broken requirements found |
+| New corrective tests (`-m pytest tests/test_semantic_correction.py -q --tb=short`) | 17 passed in 2.01 s |
+| Collection (`-m pytest --collect-only -q`) | 325 collected in 1.69 s |
+| Complete offline suite (`-m pytest -q --tb=short`) | 325 passed in 31.69 s; zero failures, skips or errors |
+| Scripted demonstration (`-m resolveai.agents.demo`) | Seven scenarios completed; results in `.test-artifacts/phase05-demo-ff6fb694-3f77-4d13-b923-22d2eff545a4/results.json` |
+
+Routine demonstration recommended resolution in four LLM requests. Missing information awaited information in one request; invalid output escalated in two; unsupported action escalated in four; budget exhaustion escalated in one; injection escalated in zero; failed verification escalated in four. Every demonstration used the simulated harness. All 308 baseline tests remain, plus 17 new regressions. Git diff against `bba3566` lists no data, original smoke script or frozen retrieval configuration/result changes. No live requests, installs, real operations, commits or pushes occurred. Held-out labels were not used for correction.
+
+**Updated quality gate: CONDITIONAL PASS for offline corrective implementation; live production semantic qualification remains unresolved.** Owner-reported elementary compatibility passed, but owner-reported production checks failed and the corrected path requires separately approved live retesting. Phase 06 is not started.
