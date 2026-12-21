@@ -50,14 +50,36 @@ class ExecutionBudget:
         self._max_nodes = settings.max_graph_nodes
         self._requests = self._nodes = 0
         self._lock = Lock()
+        self._binding = None
+        self._hard_timeout = False
+        self._knowledge_fingerprints = set()
 
     @property
     def remaining(self):
         return max(0., self._deadline-(self._clock()-self._started))
 
+    def bind(self, ticket_id, workflow_id, correlation_id):
+        with self._lock:
+            binding = (ticket_id, workflow_id, correlation_id)
+            if correlation_id != self.correlation_id or (self._binding is not None and self._binding != binding):
+                raise TransportFailure(Failure.INVALID_INPUT)
+            self._binding = binding
+
+    def record_knowledge(self, fingerprint):
+        with self._lock:
+            self._knowledge_fingerprints.add(fingerprint)
+
+    def has_knowledge(self, fingerprint):
+        with self._lock:
+            return fingerprint in self._knowledge_fingerprints
+
+    def stop_after_timeout(self):
+        with self._lock:
+            self._hard_timeout = True
+
     def reserve_request(self):
         with self._lock:
-            if self.remaining <= 0 or self._requests >= self._max_requests:
+            if self._hard_timeout or self.remaining <= 0 or self._requests >= self._max_requests:
                 raise TransportFailure(Failure.BUDGET_EXHAUSTED)
             self._requests += 1
 
@@ -150,7 +172,7 @@ class OllamaTransport:
             raise TransportFailure(Failure.CONNECTION, True) from None
 
 
-def _bounded_invoke(transport, instructions, evidence, schema, timeout):
+def _bounded_invoke(transport, instructions, evidence, schema, timeout, budget):
     result = Queue(maxsize=1)
     def call():
         try:
@@ -161,7 +183,8 @@ def _bounded_invoke(transport, instructions, evidence, schema, timeout):
     try:
         ok, value = result.get(timeout=timeout)
     except Empty:
-        # Do not overlap a corrective retry with an unresponsive transport.
+        # Stop further requests in this run while transport cancellation is uncertain.
+        budget.stop_after_timeout()
         raise TransportFailure(Failure.TIMEOUT) from None
     if not ok:
         raise value
@@ -210,6 +233,11 @@ class LLMGateway:
         except (ValueError, TypeError):
             return LLMResponse(model=self.settings.ollama_model, error=error, attempts=0,
                                duration_ms=int((perf_counter()-started)*1000))
+        try:
+            self.budget.bind(request.ticket_id, request.workflow_id, request.correlation_id)
+        except TransportFailure as exc:
+            return LLMResponse(model=self.settings.ollama_model, error=exc.code, attempts=0,
+                               duration_ms=int((perf_counter()-started)*1000))
         if request.correlation_id == self.budget.correlation_id:
             for attempt in range(self.settings.llm_max_retries+1):
                 reserved = False
@@ -225,7 +253,7 @@ class LLMGateway:
                     if attempt:
                         instructions += "\nReturn only a valid JSON object matching the schema. Previous attempt failed validation or transport."
                     raw = _bounded_invoke(self.transport, instructions, evidence,
-                                          schema.model_json_schema(), timeout)
+                                          schema.model_json_schema(), timeout, self.budget)
                     if not isinstance(raw, str) or len(raw.encode("utf-8")) > 16000:
                         raise TransportFailure(Failure.INVALID_OUTPUT, True)
                     if self.budget.remaining <= 0:

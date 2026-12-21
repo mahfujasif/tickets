@@ -229,3 +229,50 @@ def test_validation_rejects_caller_success_boolean(tmp_path):
     context = trusted_context(db, context.incident.id, context.correlation_id, context.workflow_id)
     assert agents[4].run(context, action.action_id, True).error == Failure.VERIFICATION_FAILURE
     assert not hasattr(agents[4], "gateway")
+
+@pytest.mark.parametrize("field,value,observations,expected", [
+    ("auth_ok", False, {}, True), ("reset_complete", False, {}, False),
+    ("connected", False, {}, True), ("failure_reason", "tunnel_down", {"connected": False}, True),
+    ("failure_reason", "none", {"connected": True}, False),
+    ("reachable", False, {}, True), ("latency_ms", 999, {}, False),
+    ("connection_ok", False, {}, True),
+    ("active", 10, {"capacity": 10}, True), ("active", 9, {"capacity": 10}, False),
+    ("capacity", 10, {"active": 10}, False), ("healthy", False, {}, True),
+    ("running", False, {}, True), ("critical", True, {}, False),
+    ("used_percent", 85, {}, True), ("used_percent", 84.9, {}, False),
+    ("send_receive_ok", False, {}, True), ("available", True, {}, False),
+    ("cpu_percent", 80, {}, True), ("cpu_percent", 79.9, {}, False),
+])
+def test_diagnostic_abnormality_contracts(field, value, observations, expected):
+    from resolveai.agents.individual import abnormal_field
+    assert abnormal_field(field, value, observations) is expected
+
+
+def test_persisted_saturated_pool_citation(tmp_path):
+    def reply(*args):
+        data = json.loads(args[1])["untrusted_evidence"]
+        observation = data["observations"][0]
+        assert observation["observations"]["active"] == observation["observations"]["capacity"]
+        return {**diagnosis_reply(*args), "root_cause": "Pool saturated", "support": [
+            {"evidence_id": observation["result_id"], "field": "active", "value": observation["observations"]["active"]}]}
+    _, _, _, context, _, _, agents, _, k = prepared(tmp_path, [triage_reply(category="database_connection_failure",
+        symptoms=["Every connection slot is occupied and new database sessions fail"]),
+        {"tools": [{"tool_id": "inspect_connection_pool"}]}, reply], fixture="SYN-18-00")
+    result = agents[2].run(context, k.structured)
+    assert result.status == "OK", result.error
+
+
+def test_modified_knowledge_rejected_before_model_dispatch(tmp_path):
+    _, _, _, context, _, transport, agents, _, k = prepared(tmp_path)
+    forged = k.structured.model_copy(deep=True)
+    forged.articles[0].title = "Changed article title"
+    assert agents[2].run(context, forged).error == Failure.INVALID_OUTPUT
+    assert len(transport.calls) == 1
+
+
+def test_modified_diagnosis_rejected_before_resolution_dispatch(tmp_path):
+    _, _, _, context, _, transport, agents, _, k = prepared(tmp_path)
+    diagnostic = agents[2].run(context, k.structured)
+    diagnostic.structured.diagnosis.support[0].value = True
+    assert agents[3].run(context, k.structured, diagnostic).error == Failure.INVALID_OUTPUT
+    assert len(transport.calls) == 3

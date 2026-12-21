@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 import logging
 import re
 from time import perf_counter
@@ -50,7 +51,11 @@ def knowledge_data(knowledge):
             "articles": [item.model_dump(mode="json") for item in knowledge.articles]}
 
 
-def check_knowledge(context, knowledge):
+def knowledge_fingerprint(knowledge):
+    return sha256(json.dumps(knowledge.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
+
+
+def check_knowledge(context, knowledge, budget=None):
     """Only application-provided results of the deterministic Knowledge Agent are accepted."""
     if not isinstance(knowledge, KnowledgeOutput):
         raise ValueError("Invalid knowledge input")
@@ -62,6 +67,8 @@ def check_knowledge(context, knowledge):
         raise ValueError("Knowledge citation mismatch")
     if any(suspicious(json.dumps(item.model_dump(mode="json"))) for item in knowledge.articles):
         raise TransportFailure(Failure.SECURITY_CONCERN)
+    if budget is not None and not budget.has_knowledge(knowledge_fingerprint(knowledge)):
+        raise ValueError("Knowledge was not issued in this run")
     return actual
 
 
@@ -71,6 +78,7 @@ class AgentBase:
         self.logger = logger or logging.getLogger("resolveai.operations")
 
     def start(self, context):
+        self.budget.bind(context.incident.id, context.workflow_id, context.correlation_id)
         self.budget.reserve_node(context.correlation_id)
         self.logger.info(json.dumps({"timestamp": utc_now().isoformat(), "event_type": "agent_invocation",
             "agent": self.name, "ticket_id": context.incident.id, "workflow_id": context.workflow_id,
@@ -176,6 +184,7 @@ class KnowledgeAgent(AgentBase):
             check_knowledge(context, output)
             if any(article.title != item.title for article, item in zip(articles, response.evidence)):
                 return self.fail(context, started, Failure.INVALID_OUTPUT)
+            self.budget.record_knowledge(knowledge_fingerprint(output))
             return self.finish(context, started, output, refs=[item.article_id for item in response.evidence],
                                rationale="Retrieved source articles and cited evidence")
         except TransportFailure as exc:
@@ -184,12 +193,38 @@ class KnowledgeAgent(AgentBase):
             return self.fail(context, started, Failure.NO_KNOWLEDGE)
 
 
-def abnormal_field(field, value):
+def abnormal_field(field, value, observations=None):
+    observations = observations or {}
+    if field == "active":
+        return type(value) is int and value > 0 and value == observations.get("capacity")
+    if field == "failure_reason":
+        return observations.get("connected") is False and value in ("network_unreachable", "authentication", "tunnel_down")
     return ((field in ("auth_ok", "connected", "reachable", "connection_ok", "healthy", "running",
                        "available", "send_receive_ok", "enabled", "identity_verified") and value is False)
             or (field == "locked" and value is True)
             or (field == "used_percent" and isinstance(value, (int, float)) and value >= 85)
             or (field == "cpu_percent" and isinstance(value, (int, float)) and value >= 80))
+
+
+def diagnosis_error(interpretation, trusted):
+    valid_ids = {item.result_id for item in trusted}
+    if not interpretation.evidence_ids or not set(interpretation.evidence_ids) <= valid_ids:
+        return Failure.INVALID_OUTPUT
+    observations_by_id = {item.result_id: item.observations for item in trusted}
+    for citation in interpretation.support:
+        observed = observations_by_id.get(citation.evidence_id, {})
+        if (citation.evidence_id not in interpretation.evidence_ids or citation.field not in observed
+                or type(citation.value) is not type(observed[citation.field]) or citation.value != observed[citation.field]):
+            return Failure.INVALID_OUTPUT
+    if interpretation.contradictory or not any(abnormal_field(item.field, item.value, observations_by_id[item.evidence_id]) for item in interpretation.support):
+        error = Failure.CONTRADICTORY_EVIDENCE
+    elif interpretation.missing_information:
+        error = Failure.INSUFFICIENT_INFORMATION
+    elif interpretation.confidence < CONFIDENCE_FLOOR:
+        error = Failure.LOW_CONFIDENCE
+    else:
+        error = None
+    return error
 
 
 class DiagnosticAgent(ReasoningAgent):
@@ -204,7 +239,7 @@ class DiagnosticAgent(ReasoningAgent):
         started = perf_counter()
         try:
             self.start(context)
-            check_knowledge(context, knowledge)
+            check_knowledge(context, knowledge, self.budget)
             tools = [tool for tool in self.registry.list_tools() if not tool.mutating and context.target_type in tool.target_types]
             plan = self.generate(DIAGNOSTIC_PLAN, context, {"incident": incident_data(context), "knowledge": knowledge_data(knowledge),
                 "tools": [tool.model_dump(mode="json") for tool in tools]}, DiagnosticPlan)
@@ -233,23 +268,9 @@ class DiagnosticAgent(ReasoningAgent):
             trusted = self.read_evidence(context, [item.result_id for item in observations])
             interpretation = self.generate(DIAGNOSIS, context, {"incident": incident_data(context),
                 "observations": [item.model_dump(mode="json") for item in trusted]}, Diagnosis)
-            valid_ids = {item.result_id for item in trusted}
-            if not interpretation.evidence_ids or not set(interpretation.evidence_ids) <= valid_ids:
-                return self.fail(context, started, Failure.INVALID_OUTPUT)
-            observations_by_id = {item.result_id: item.observations for item in trusted}
-            for citation in interpretation.support:
-                observed = observations_by_id.get(citation.evidence_id, {})
-                if (citation.evidence_id not in interpretation.evidence_ids or citation.field not in observed
-                        or type(citation.value) is not type(observed[citation.field]) or citation.value != observed[citation.field]):
-                    return self.fail(context, started, Failure.INVALID_OUTPUT)
-            if interpretation.contradictory or not any(abnormal_field(item.field, item.value) for item in interpretation.support):
-                error = Failure.CONTRADICTORY_EVIDENCE
-            elif interpretation.missing_information:
-                error = Failure.INSUFFICIENT_INFORMATION
-            elif interpretation.confidence < CONFIDENCE_FLOOR:
-                error = Failure.LOW_CONFIDENCE
-            else:
-                error = None
+            error = diagnosis_error(interpretation, trusted)
+            if error == Failure.INVALID_OUTPUT:
+                return self.fail(context, started, error)
             return self.finish(context, started, DiagnosticOutput(observations=trusted, diagnosis=interpretation),
                 error=error, disposition=Disposition.ESCALATE if error else Disposition.CONTINUE,
                 refs=interpretation.evidence_ids, confidence=interpretation.confidence,
@@ -272,10 +293,12 @@ class ResolutionAgent(ReasoningAgent):
         started = perf_counter()
         try:
             self.start(context)
-            cited = check_knowledge(context, knowledge)
+            cited = check_knowledge(context, knowledge, self.budget)
             if not isinstance(diagnostic, DiagnosticAgentResult) or diagnostic.status != "OK" or not diagnostic.structured or not diagnostic.structured.diagnosis:
                 return self.fail(context, started, Failure.NO_ELIGIBLE_ACTION)
             observations = self.read_evidence(context, [item.result_id for item in diagnostic.structured.observations])
+            if diagnosis_error(diagnostic.structured.diagnosis, observations) is not None:
+                return self.fail(context, started, Failure.INVALID_OUTPUT)
             tools = [tool for tool in self.registry.list_tools() if tool.mutating and context.target_type in tool.target_types]
             draft = self.generate(RESOLUTION, context, {"incident": incident_data(context), "knowledge": knowledge_data(knowledge),
                 "observations": [item.model_dump(mode="json") for item in observations],

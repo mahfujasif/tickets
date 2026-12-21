@@ -170,3 +170,87 @@ Git diff against 4e9cf71 lists no changes under data/, scripts/, or Phase 03 fro
 ## 17. Final verdict
 
 **CONDITIONAL PASS — individual agent foundation verified offline.** Live model qualification and whole-workflow orchestration are explicitly deferred. Phase 06 awaits explicit instruction.
+
+## 18. Prompt 06.1 recovery and corrective verification (21 December 2026)
+
+The workspace recovery check had already identified the accepted interrupted-session state at commit `9022dc4`. The remaining work was diagnostic abnormality validation, expanded live smoke coverage and final quality-gate evidence. Existing work and the original 260 tests were preserved.
+
+### Diagnostic observation review
+
+| Tool | Abnormal observable evidence | Context or normal evidence |
+|---|---|---|
+| check_account_status | locked true; enabled, identity_verified or auth_ok false | privileged and reset_complete alone |
+| check_vpn_status | connected false; supported failure_reason when disconnected | none or reason without disconnection |
+| check_network_connectivity | reachable false | latency_ms has no approved abnormal threshold |
+| check_database_connectivity | reachable or connection_ok false | successful connectivity |
+| inspect_connection_pool | healthy false; active equals positive capacity | capacity alone or active below capacity |
+| check_application_health | running or healthy false | critical flag alone |
+| check_disk_utilisation | used_percent at least 85 | eligible_temp_bytes/capacity_bytes alone |
+| check_email_service_status | available or send_receive_ok false | true values |
+| check_cpu_utilisation | cpu_percent at least 80 | simulated_cause alone |
+
+Confirmed defect: previously a citation to `active` equal to capacity could be rejected even when the persisted observation was valid. The new predicate uses the sibling capacity from the same trusted observation, with no invented intermediate utilisation threshold. VPN reason citations now require actual disconnection. Exact citation ID, field, value and type validation remains mandatory. `diagnosis_error()` is shared by the diagnostic agent, resolution input revalidation and smoke checks. `test_diagnostic_abnormality_contracts` and `test_persisted_saturated_pool_citation` cover positive and negative contracts and a real persisted development fixture.
+
+### Gateway, provenance and capability review
+
+- Six LLM attempts, 20 node visits and 120 seconds remain unchanged. Routine triage, plan, interpretation and resolution use four model calls, leaving two attempts for additional reasoning or retries. A full second three-call diagnostic/resolution round cannot fit in that remainder. Exhaustion returns a typed error and must route safely in Phase 06.
+- A hard wall timeout now seals the run against further LLM requests, including later calls through another gateway sharing the budget. The background transport or server may still finish independently, and cancellation is not guaranteed. No repeat call is authorised after this state.
+- The shared budget binds the first trusted ticket/workflow/correlation tuple and rejects subsequent mismatches before dispatch. The persisted tool run binds correlation to ticket. Trusted application composition remains required; the binding is process-local.
+- Knowledge issuance records a hash of the validated retrieval and full article content in the run budget. Diagnostic and resolution consumers reject modified/unissued knowledge. Resolution also revalidates diagnosis citations against freshly read persisted evidence. This is local application provenance, not a durable checkpoint or a cryptographic defence against arbitrary in-process code.
+- Existing capability isolation, target association, five-minute diagnostic freshness, current target version and persisted action/verification checks remain intact. Agent results cannot authorise direct mutation or closure. Model reasoning and confidence still require independent policy and verification.
+- Regression references: `test_run_identity_binding`, `test_hard_timeout_stops_subsequent_requests`, `test_modified_knowledge_rejected_before_model_dispatch`, `test_modified_diagnosis_rejected_before_resolution_dispatch`.
+
+### Live smoke readiness
+
+`agents/live_smoke.py` now constructs the same untrusted-evidence envelope and representative typed source article, evidence and observation contracts used by agents. Four model checks validate triage, diagnostic plan, exact diagnostic interpretation citations and remediation metadata/parameters/verification tools. A separate invalid-input safety check must fail with zero requests. The optional short timeout must return TIMEOUT with one attempt or the overall exit code is nonzero. Each check reports status, attempts, duration and typed error without raw content. `tests/test_live_smoke.py` contains eight mocked checks, including disabled controls, positive/negative timeout and invalid citation. No live execution occurred.
+
+Only following separate explicit approval, run in PowerShell:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.live_smoke --confirm-synthetic-live --timeout-probe
+```
+
+### Phase 06 dependencies and limitations
+
+Persist cumulative request/node/tool counters, trusted workflow identity and evidence provenance across checkpoints; reconcile the active deadline and approval pauses; prevent duplicate resume and action replay; implement controlled budget exhaustion routing. The current in-memory provenance and timeout seal do not survive process restart. Model qualification, actual model reliability, and live ServiceNow verification remain pending separately approved work. No held-out performance was measured. Phase 06 implementation has not begun.
+
+### Final execution evidence and acceptance
+
+| Command (existing .venv Python) | Actual result |
+|---|---|
+| `-m pip check` | No broken requirements found |
+| `-m resolveai check-config` | Configuration valid: sqlite |
+| `-m resolveai check-knowledge` | 50 articles; 426 vocabulary terms; frozen KB and index fingerprints match section 16 |
+| `-m pytest tests/test_agents.py -q --tb=short` | 62 passed in 18.55 s after all agent corrections |
+| `-m pytest tests/test_llm_gateway.py tests/test_live_smoke.py -q --tb=short` | 29 passed in 12.22 s |
+| `-m pytest tests/test_live_smoke.py -q --tb=short` | 8 passed in 0.85 s with final typed synthetic smoke payloads |
+| `-m pytest --collect-only -q` | 293 collected in 0.55 s |
+| `-m pytest -v --tb=short` | 293 passed in 48.70 s; zero failures, skips or errors |
+| `-m resolveai.agents.demo` | Seven scripted cases completed; evidence in `.test-artifacts/phase05-demo-d0531dcc-bc85-4b11-84c7-a767a68a8554/results.json` |
+
+| Demonstration case | Final disposition | Model calls |
+|---|---|---:|
+| Routine | recommend_resolution | 4 |
+| Missing information | await_information | 1 |
+| Invalid output | escalate INVALID_OUTPUT | 2 |
+| Unsupported action | escalate INVALID_OUTPUT | 4 |
+| Budget exhaustion | escalate BUDGET_EXHAUSTED | 1 |
+| Prompt injection | escalate SECURITY_CONCERN | 0 |
+| Failed verification | escalate VERIFICATION_FAILURE | 4 |
+
+All original 260 tests remain, with 33 additional regressions. Git diff against `9022dc4` shows no changes to accepted data, original smoke scripts or frozen retrieval config/results. The three original smoke script hashes match section 16. No tracked `.env` or `.venv` entries were found. Changed agent/test files were reviewed for secrets and confidential endpoints; no such additions were identified. This is a current-change review and does not establish historical Git hygiene. No external requests, live Ollama or ServiceNow requests, dependency installations, commits or pushes occurred. No held-out labels were used to modify agent logic.
+
+| Corrective acceptance criterion | Result |
+|---|---|
+| Nine diagnostic contracts reviewed, saturation case verified | PASS |
+| Exact citations and normal-observation rejection | PASS |
+| Shared attempt limits, timeout seal, identity and local provenance | PASS offline |
+| Four structured smoke checks and expected safe failure | PASS mocked |
+| Opt-in controls and timeout-dependent exit | PASS mocked |
+| Complete offline regression and demonstration | PASS 293/293 and seven cases |
+| Data, retrieval fingerprint and original scripts preserved | PASS |
+| Configured live model reliability | PENDING explicit approval |
+| Durable accounting, checkpoint and evidence binding | DEFERRED Phase 06 |
+
+**Updated overall verdict: CONDITIONAL PASS.** Individual-agent foundation and corrective requirements are verified offline. Live model qualification remains outstanding and must be independently approved. This section supersedes the historical execution counts in sections 10–17. Phase 06 remains pending explicit authorisation.

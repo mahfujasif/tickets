@@ -137,3 +137,23 @@ def test_ollama_transport_disabled_and_mocked_client(monkeypatch):
     assert seen["messages"] == [("system", "trusted"), ("user", "untrusted")]
     assert seen["model"] == "synthetic-model" and seen["num_predict"] == 2048
     assert seen["client_kwargs"]["timeout"] == 1 and not seen["client_kwargs"]["follow_redirects"]
+
+
+def test_run_identity_binding():
+    value, transport, _ = gateway([triage_reply(), triage_reply()])
+    assert value.generate(request(), TriageOutput).error is None
+    for changes in ({"ticket_id": "other"}, {"workflow_id": "other"}, {"correlation_id": "other"}):
+        result = value.generate(request(**changes), TriageOutput)
+        assert result.error == Failure.INVALID_INPUT and result.attempts == 0
+    assert len(transport.calls) == 1
+
+
+def test_hard_timeout_stops_subsequent_requests():
+    def slow(*args):
+        time.sleep(.1)
+        return triage_reply()
+    value, transport, _ = gateway([slow, triage_reply()], Settings(llm_timeout=.01))
+    assert value.generate(request(), TriageOutput).error == Failure.TIMEOUT
+    result = value.generate(request(), TriageOutput)
+    assert result.error == Failure.BUDGET_EXHAUSTED and result.attempts == 0
+    assert len(transport.calls) == 1
