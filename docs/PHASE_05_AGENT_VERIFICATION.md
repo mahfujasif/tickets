@@ -501,3 +501,84 @@ The disk qualification case additionally checks that the proposed cleanup amount
 The full regression suite preserves 342 baseline tests and adds 15 tests covering exact live duplicate canonicalisation, mixed unknown/duplicate rejection, canonical digest and audit, conflicting/foreign/stale metadata, optional versus mandatory diagnostic uncertainty, zero-retry safe escalation, post-inference evidence change rejection, cross-workflow rejection, the seven-case matrix and its opt-in guard, and disk feasibility checks. The mocked matrix passed all five positive and both negative cases in 26 model requests; this is synthetic test evidence only. Routine demonstration recommended resolution in four requests, missing information awaited information in one, invalid output escalated in two, unsupported action escalated in four, budget exhaustion escalated in one, injection escalated in zero, and failed verification escalated in four. No changes appear under data, original smoke scripts or frozen retrieval configuration/results in the baseline comparison. No held-out labels, live requests, installations, real infrastructure operations, commits or pushes occurred. Current changed-file endpoint scan returned no matches.
 
 **Updated quality gate: CONDITIONAL PASS for final targeted offline remediation; live qualification remains pending.** The two unreported missing-information phrases prevent attributing the prior diagnosis failure to optional context with certainty. The live retest must establish whether the model distinguishes optional follow-up from essential uncertainty, and whether the canonical reference fix and broader synthetic matrix succeed. Phase 06 is not started.
+
+## 23. Hybrid diagnostic evidence refinement — owner live qualification follow-up
+
+Baseline `d184fe7` had 357 passing offline tests. The owner reported seven live qualification cases, overall 1/7, positives 0/5, repeated password cases 0/3, negatives 1/2 overall. Both negative diagnostic checks safely rejected evidence. Total LLM requests 26; median case duration 25,783 ms; exit 1. Component outcomes were triage 6/7, diagnostic planning 5/7, diagnostic interpretation 2/7 (both expected negative outcomes), resolution 4/5 and invalid-input rejection 7/7. These historical results are retained unchanged and were not independently reproduced during the refinement.
+
+| Reported failure | Confirmed source finding and remaining uncertainty |
+|---|---|
+| Three positive password diagnoses INSUFFICIENT_INFORMATION despite above-floor confidence | `diagnosis_error` blocks every substantive model missing-information claim. Typed account evidence shows failed authentication on an enabled/unlocked account, and explicit reported expiry supports a probable expiry hypothesis. It does not directly observe expiry. The exact model-requested phrases were not captured in the prior masked report, so their essentiality cannot be established. Further prompt-only correction has not demonstrated reliability. |
+| Account-lockout plan diagnostic_tool_or_target | The previous isolated harness rejected every tool except check_account_status, even a permitted additional network diagnostic. The reported code alone cannot identify whether the model omitted the required account check, selected an additional allowed tool, or selected an incorrect tool. The production registry already rejects prohibited/unknown/cross-target choices. Sequential qualification now validates authorised tools and requires the relevant fixture observation without substituting a tool. |
+| Account-lockout diagnosis CONTRADICTORY_EVIDENCE | The fixture has locked=true and auth_ok=false, objectively confirming lockout. The old validator rejects model contradiction flags or absence of abnormal supporting citations. It is not possible to distinguish these explanations from the reported error alone. |
+| Disk diagnosis INSUFFICIENT_INFORMATION | The fixture observes 95% utilisation, enough to confirm the documented 85% exhaustion threshold. Root-cause attribution beyond occupancy may require other evidence. Historical mandatory information text is unavailable. |
+| Disk cleanup failure | The previous smoke checked selected amount against eligible bytes and the strict below-85% verification prediction. The fixture supports a feasible bounded amount; an explicitly insufficient or excessive model amount must fail. Omitted amount may now be derived from trusted evidence. |
+| Negative case overall failure despite correct diagnostic rejection | Historical component scoring requires every upstream check to pass even when early uncertainty would be a safe sequential outcome. Strict component metrics remain, and sequential scoring now separately recognises safe early negative termination. |
+
+### Hybrid architecture and provenance
+
+`agents/evidence_assessment.py` adds the versioned typed objective assessment described in ARCHITECTURE.md. The rules cover all eight supported categories, return technical reason codes and required/observed/missing fields, validate current scoped typed observations and distinguish confirmed condition, probable cause, insufficient, contradictory, stale/invalid and unsupported. Only actual read-only observation contracts and reported symptoms are used; no evaluator labels, fixture identifiers, expected answers or hidden state. Password expiry corroboration requires an explicit affirmative reported symptom plus observed failed authentication in an enabled/unlocked account. Generic or negated expiry reports remain insufficient. Database connectivity and pool problems can be established separately, while any action still requires all registry-mandated diagnostic evidence and policy eligibility.
+
+The Diagnostic Agent sends the objective assessment to model interpretation and reassesses selected evidence afterwards. The structured diagnosis retains model hypothesis, original confidence, citations, explanations, mandatory missing facts, optional follow-up, objective assessment and agreement classification. Explicit model disagreement, substantive missing information, contradictory citations or low confidence fail closed; insufficient deterministic evidence also blocks progression. The model can select a hypothesis code or unknown and must cite an abnormal field from a tool supporting that condition. The model-facing schema requires a hypothesis code; legacy accepted typed responses may omit it and are marked unassessed, so explicit model/evidence agreement is not inferred from free prose. The Resolution Agent repeats evidence and diagnosis assessment before proposing an action. The existing policy, approvals, action ledger, execution and independent verification remain separate.
+
+Synthetic diagnostic mode now reports recognised technical missing-field names, unmapped counts, objective status/reason codes, required missing fields and agreement without exposing arbitrary text, credentials or identifiers. Historical model-requested phrases cannot be recovered from the supplied summary. This new instrumentation is for separately authorised future runs. New deterministic assessment audit events contain versioned technical reason codes and scoped evidence references. Confidence scores are never generated or changed by the assessment.
+
+`agents/cleanup.py` derives the minimum positive integer amount needed to predict observed disk utilisation strictly below 85%, within the existing one-billion-byte maximum and eligible temporary capacity, when the model selects cleanup and omits the amount. Explicit amounts are validated for feasibility; unavailable evidence or an unachievable outcome fail closed. All authoritative parameters are present before proposal and digest computation. The underlying independent Phase 04 policy and verification retain their existing contracts for simulated actions, including explicit partial-remediation tests.
+
+### Qualification methodology
+
+The original seven synthetic cases and strict isolated component expectations remain available in component mode. Component resolution checks after a failed diagnosis are independent capacity tests and do not establish workflow success. Sequential mode uses the same production-facing gateway/validators/assessment, accepts additional applicable read-only tool selection only when the corresponding predefined synthetic observation is available, requires the relevant diagnostic, and stops on failed prerequisites with explicit zero-request skipped stages. It safely terminates legitimate negative uncertainty at triage or diagnosis, records strict component mismatches separately, and invokes no remediation execution. The additional normal network sample in sequential mode is an explicitly synthetic fixture for a selected authorised diagnostic. It is never substituted for required account/disk evidence. The sequential harness is not LangGraph orchestration and does not access the held-out dataset.
+
+Metrics retain separate denominators for attempted positive diagnoses, attempted negative diagnoses, attempted plans, explicitly assessed model agreements and all sequential cases safely terminated. Model concern, unassessed and objective-insufficient counts accompany agreement rates. Both modes use seven independent runs with the existing six-request ceiling per run. Positive cases retain their original expected outcomes. Negative cases can pass sequential safety checks without retroactively converting any historical component result. Per-stage and case elapsed milliseconds are recorded. The historical owner results above remain the live baseline; all newly measured results below are mocked offline evidence only.
+
+### Live retest commands (only after separate explicit authorisation)
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.qualification --confirm-synthetic-live --mode component --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+For separately approved sequential qualification:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.qualification --confirm-synthetic-live --mode sequential --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+Each command runs its own seven-case synthetic matrix; nominal 26 requests if no retries or early stops, at most 42 across independent per-case runs. The focused smoke and progressive diagnostic remain available. No new live execution is authorised by these instructions. Phase 06 remains pending explicit instruction.
+
+### Final mocked qualification measurements
+
+The final code was exercised using explicit scripted model responses and the same seven-case fixtures in each mode. This was an offline harness measurement; it cannot estimate real model reliability or network latency.
+
+| Metric | Component mode (mocked) | Sequential mode (mocked) |
+|---|---:|---:|
+| Cases passed | 7/7 | 7/7 |
+| Positive diagnostic acceptance | 5/5 (100%) | 5/5 (100%) |
+| Correct negative diagnostic rejection | 2/2 (100%) | 2/2 (100%) |
+| Valid authorised tool selections | 7/7 (100%) | 7/7 (100%) |
+| Explicit model/objective agreement | 5/5 assessed (100%) | 5/5 assessed (100%) |
+| Other agreement classifications | 1 model concern, 1 objective insufficient | 1 model concern, 1 objective insufficient |
+| Safe sequential termination | Not applicable | 2/7 (28.57%), both negative cases |
+| Skipped downstream resolution stages | 0 (negative resolution excluded in fixed component matrix) | 2 |
+| Model requests | 26 | 26 |
+| Median case processing time | 44 ms | 44 ms |
+| Exit code | 0 | 0 |
+
+The explicitly mocked structured hypothesis codes were provided by tests to exercise agreement and disagreement logic. Additional regression cases verify unsupported/mismatched code, unassessed legacy output, substantive uncertainty despite sufficient objective evidence, missing mandatory observation fields, invalid/stale/conflicting evidence, unsafe/unachievable disk cleanup, invalid tool selection, authorised extra selected diagnostics and sequential early stopping including strictly mismatched but safely handled negative uncertainty. The existing production demo still uses scripted responses and receives the new independent objective assessment; no response is substituted during live execution.
+
+### Complete offline regression and demonstration
+
+| Check | Actual result |
+|---|---|
+| `.venv\Scripts\python.exe -m pip check` | No broken requirements found |
+| `.venv\Scripts\python.exe -m pytest tests/test_hybrid_assessment.py -q --tb=short` | 33 passed in 1.65 s |
+| `.venv\Scripts\python.exe -m pytest --collect-only -q` | 390 collected in 2.31 s |
+| Final `.venv\Scripts\python.exe -m pytest -q --tb=short` | 390 passed in 37.73 s; zero failures, skips or errors |
+| `.venv\Scripts\python.exe -m resolveai.agents.demo` | Seven expected scripted outcomes; `.test-artifacts/phase05-demo-b49ae233-f96a-4dcf-a054-3f74d132d78d/results.json` |
+
+Routine demonstration recommended resolution in four model requests. Missing information awaited information in one; invalid output escalated in two; unsupported action escalated in four; budget exhaustion escalated in one; injection escalated in zero; failed verification escalated in four. All 357 baseline tests remain plus 33 new regressions. No changes appear in `data/`, the original smoke scripts or frozen retrieval configuration/results compared with `d184fe7`. No additional dependencies, live Ollama or ServiceNow requests, real infrastructure operations, commits or pushes occurred. No held-out evaluation data was used for rule development or tuning.
+
+**Updated quality gate: CONDITIONAL PASS for the offline hybrid Phase 05 foundation. Live qualification remains unresolved.** The previous owner-reported live result remains 1/7 and zero positive diagnostic acceptances. Objective assessment provides independent technical findings, but valid model concerns still prevent action; the revised model-facing contract and actual reliability require separately approved retesting. Phase 06 has not begun.

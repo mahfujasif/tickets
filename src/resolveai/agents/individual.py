@@ -11,6 +11,8 @@ from resolveai.agents.contracts import (
 )
 from resolveai.agents.gateway import Failure, SemanticFailure, TransportFailure
 from resolveai.agents.capabilities import EvidenceReferenceDenied
+from resolveai.agents.evidence_assessment import assess_evidence, EvidenceStatus, Agreement, model_agreement, Hypothesis, REQUIRED, SUPPORTING_TOOL, safe_missing_fields
+from resolveai.agents.cleanup import cleanup_fits
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION, request
 from resolveai.agents.references import (detail, reject, check_ids, observation_catalogue, article_catalogue,
     constrain_schema, bind_reference_metadata)
@@ -56,8 +58,8 @@ def triage_payload(incident):
 
 def compact_tools(tools):
     return [{"id": tool.id, "description": tool.description,
-             "parameters_example": {"max_bytes": 1000000} if tool.id == "clean_temporary_files" else {},
-             "parameter_constraints": "max_bytes: integer 1 to 1000000000 and within eligible temporary bytes"
+             "parameters_example": {},
+             "parameter_constraints": "Omit max_bytes for trusted derivation; if supplied, integer 1 to 1000000000 within eligible bytes and sufficient for below 85 percent"
              if tool.id == "clean_temporary_files" else "No parameters"} for tool in tools]
 
 
@@ -78,6 +80,11 @@ def model_schema(schema, tools=(), target_id=None, *, observations=(), cited=(),
             {"type": kind} for kind in ("boolean", "integer", "number", "string", "null")]}
         definitions.pop("JsonValue", None)
     constrain_schema(result, schema, observations, cited, tools, category)
+    if schema == Diagnosis:
+        result["required"].append("hypothesis_code")
+        fields = set(REQUIRED.get(category, ())) | {f"{item.tool_id}.{field}" for item in observations for field in item.observations}
+        fields.update(field.split(".")[-1] for field in tuple(fields))
+        result["properties"]["missing_evidence_fields"]["items"] = {"type": "string", "enum": sorted(fields | {"other"})}
     return result
 
 
@@ -197,6 +204,8 @@ def validate_resolution_output(draft, tools, target_id, category, observations, 
     if set(draft.verification_tools) != required:
         reject("resolution_references", detail("verification_tools", "verification_tool", "inconsistent", draft.verification_tools, "complete required list", allowed=True), retryable=True)
     validate_choices([choice], tools, target_id, retryable=draft.proposed_risk.value != "PROHIBITED")
+    if choice.tool_id == "clean_temporary_files" and not cleanup_fits(observations, draft.evidence_ids, choice.parameters.get("max_bytes")):
+        raise SemanticFailure("cleanup_amount_or_verification_threshold", "Selected disk evidence cannot support that bounded cleanup outcome.")
 
 
 def knowledge_data(knowledge):
@@ -377,7 +386,7 @@ def abnormal_field(field, value, observations=None):
             or (field == "cpu_percent" and isinstance(value, (int, float)) and value >= 80))
 
 
-def diagnosis_error(interpretation, trusted):
+def diagnosis_error(interpretation, trusted, assessment=None):
     valid_ids = {item.result_id for item in trusted}
     if (not interpretation.evidence_ids or not set(interpretation.evidence_ids) <= valid_ids
             or len(set(interpretation.evidence_ids)) != len(interpretation.evidence_ids)
@@ -391,13 +400,32 @@ def diagnosis_error(interpretation, trusted):
             return Failure.INVALID_OUTPUT
     if interpretation.contradictory or not any(abnormal_field(item.field, item.value, observations_by_id[item.evidence_id]) for item in interpretation.support):
         error = Failure.CONTRADICTORY_EVIDENCE
-    elif interpretation.missing_information:
+    elif interpretation.missing_information or interpretation.missing_evidence_fields:
         error = Failure.INSUFFICIENT_INFORMATION
     elif interpretation.confidence < CONFIDENCE_FLOOR:
         error = Failure.LOW_CONFIDENCE
     else:
         error = None
+    if error is None and assessment is not None:
+        if assessment.status == EvidenceStatus.INVALID:
+            return Failure.INVALID_OUTPUT
+        if assessment.status == EvidenceStatus.UNSUPPORTED or interpretation.hypothesis_code == Hypothesis.UNKNOWN:
+            return Failure.UNSUPPORTED
+        if assessment.status == EvidenceStatus.CONTRADICTORY or model_agreement(assessment, interpretation) == Agreement.DISAGREES:
+            return Failure.CONTRADICTORY_EVIDENCE
+        if assessment.status == EvidenceStatus.INSUFFICIENT:
+            return Failure.INSUFFICIENT_INFORMATION
+        hypotheses = [interpretation.hypothesis_code] if interpretation.hypothesis_code is not None else assessment.supported_hypotheses
+        supporting_tools = {SUPPORTING_TOOL[code] for code in hypotheses if code in SUPPORTING_TOOL}
+        supporting_ids = {item.result_id for item in trusted if item.tool_id in supporting_tools}
+        if not any(item.evidence_id in supporting_ids and abnormal_field(item.field, item.value, observations_by_id[item.evidence_id]) for item in interpretation.support):
+            return Failure.INSUFFICIENT_INFORMATION
     return error
+
+
+def context_assessment(context, observations):
+    return assess_evidence(context.target_type, observations, scope=(context.incident.id, context.incident.target_id,
+        context.correlation_id, context.target_version), reported_text=context.incident.title+" "+context.incident.description)
 
 
 class DiagnosticAgent(ReasoningAgent):
@@ -440,13 +468,24 @@ class DiagnosticAgent(ReasoningAgent):
                     return self.finish(context, started, DiagnosticOutput(observations=observations), error=error,
                         disposition=Disposition.ESCALATE, refs=[item.result_id])
             trusted = read_scoped_evidence(self, context, [item.result_id for item in observations])
-            interpretation = self.generate(DIAGNOSIS, context, {"incident": incident_data(context),
+            objective = context_assessment(context, trusted)
+            interpretation = self.generate(DIAGNOSIS, context, {"incident": incident_data(context), "objective_assessment": objective.model_dump(mode="json"),
                 "observations": [item.model_dump(mode="json") for item in trusted], "evidence_catalogue": observation_catalogue(trusted)}, Diagnosis, observations=trusted,
                 semantic=lambda output: validate_diagnosis_output(output, trusted))
-            error = diagnosis_error(interpretation, trusted)
+            selected = [item for item in trusted if item.result_id in interpretation.evidence_ids]
+            assessment = context_assessment(context, selected)
+            agreement = model_agreement(assessment, interpretation)
+            error = diagnosis_error(interpretation, trusted, assessment)
+            self.logger.info(json.dumps({"timestamp": utc_now().isoformat(), "event_type": "diagnostic_assessment",
+                "agent": self.name, "ticket_id": context.incident.id, "workflow_id": context.workflow_id,
+                "correlation_id": context.correlation_id, "error": error, "validation": assessment.status,
+                "evidence_references": assessment.observed_evidence_ids, "decision_summary": " ".join([assessment.rule_version, assessment.status.value, agreement.value, *assessment.reason_codes, *assessment.missing_mandatory_fields])}))
+            if self.gateway.diagnostic and all(value.startswith("SYN-") for value in (context.incident.id, context.workflow_id, context.correlation_id)):
+                self.gateway.diagnostic.event("evidence_assessment", status=assessment.status, reasons=assessment.reason_codes,
+                    agreement=agreement, missing=safe_missing_fields(interpretation, assessment))
             if error == Failure.INVALID_OUTPUT:
                 return self.fail(context, started, error)
-            return self.finish(context, started, DiagnosticOutput(observations=trusted, diagnosis=interpretation),
+            return self.finish(context, started, DiagnosticOutput(observations=trusted, diagnosis=interpretation, assessment=assessment, agreement=agreement),
                 error=error, disposition=Disposition.ESCALATE if error else Disposition.CONTINUE,
                 refs=interpretation.evidence_ids, confidence=interpretation.confidence,
                 missing=interpretation.missing_information, rationale=interpretation.rationale)
@@ -472,7 +511,9 @@ class ResolutionAgent(ReasoningAgent):
             if not isinstance(diagnostic, DiagnosticAgentResult) or diagnostic.status != "OK" or not diagnostic.structured or not diagnostic.structured.diagnosis:
                 return self.fail(context, started, Failure.NO_ELIGIBLE_ACTION)
             observations = read_scoped_evidence(self, context, [item.result_id for item in diagnostic.structured.observations])
-            if diagnosis_error(diagnostic.structured.diagnosis, observations) is not None:
+            selected = [item for item in observations if item.result_id in diagnostic.structured.diagnosis.evidence_ids]
+            assessment = context_assessment(context, selected)
+            if diagnosis_error(diagnostic.structured.diagnosis, observations, assessment) is not None:
                 return self.fail(context, started, Failure.INVALID_OUTPUT)
             tools = [tool for tool in self.registry.list_tools() if tool.mutating and context.target_type in tool.target_types]
             draft = self.generate(RESOLUTION, context, {"incident": incident_data(context), "knowledge": knowledge_data(knowledge),

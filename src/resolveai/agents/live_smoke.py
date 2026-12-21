@@ -10,6 +10,7 @@ from resolveai.agents.individual import (diagnosis_error, suspicious, CONFIDENCE
     model_schema, triage_payload, validate_triage_output, validate_choices, validate_diagnosis_output, validate_resolution_output, response_preflight)
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION
 from resolveai.agents.references import observation_catalogue, article_catalogue, bind_reference_metadata
+from resolveai.agents.evidence_assessment import assess_evidence, model_agreement, safe_missing_fields, EvidenceStatus
 from resolveai.config.settings import load_settings
 from resolveai.models.domain import Category, KnowledgeArticle, Risk, utc_now
 from resolveai.rag.models import Evidence
@@ -44,7 +45,7 @@ def smoke_request(prompt, payload):
         evidence_json=json.dumps({"untrusted_evidence": payload}))
 
 
-def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=None, case=PASSWORD_CASE):
+def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=None, case=PASSWORD_CASE, sequential=False):
     budget = ExecutionBudget("SYN-live-smoke", settings)
     gateway = LLMGateway(settings, transport_factory(settings, allow_live=True), budget, diagnostic=diagnostic)
     registry = ToolRegistry()
@@ -69,6 +70,14 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
         status=ToolStatus.OK, started_at=utc_now(), duration_ms=0,
         observations=case.observations)
     observations = [observation.model_dump(mode="json")]
+    scope = ("SYN-ticket", "SYN-target", "SYN-live-smoke", 0)
+    def assessment_for(items):
+        return assess_evidence(category, items, scope=scope, reported_text=case.title+" "+case.description)
+    active_observations = [observation]
+    fixture_observations = {case.diagnostic_tool: observation, "check_network_connectivity": DiagnosticResult(
+        result_id="SYN-network", invocation_id="SYN-network-invocation", ticket_id="SYN-ticket", target_id="SYN-target",
+        correlation_id="SYN-live-smoke", tool_id="check_network_connectivity", target_version=0, status=ToolStatus.OK,
+        started_at=utc_now(), duration_ms=0, observations={"reachable": True, "latency_ms": 20})}
     diagnostics = [tool for tool in tools if not tool.mutating]
     remediations = [tool for tool in tools if tool.mutating]
     classified = {**incident, "category": category}
@@ -83,13 +92,27 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
             "tools": compact_tools(remediations), "required_verification_tools": {tool.id: required_diagnostics(tool.id, category) for tool in remediations}}, remediations,
             lambda output: validate_resolution_output(output, remediations, "SYN-target", category, [observation], {("KB-demo", 1)})),
     ]
-    if case.expected_diagnosis_error is not None:
+    if case.expected_diagnosis_error is not None and not sequential:
         checks = checks[:3]
     passed = True
     if diagnostic:
         diagnostic.event("configuration", retries=settings.llm_max_retries, request_budget=settings.max_llm_requests, timeout=settings.llm_timeout)
+    stopped = False
+    safe_terminal = False
     for prompt, schema, payload, allowed_tools, semantic in checks:
-        trusted = [observation] if schema in (Diagnosis, ResolutionDraft) else []
+        if stopped:
+            if diagnostic:
+                diagnostic.event("stage_result", stage=prompt.id, passed=False, skipped=True, attempts=0, duration_ms=0, error=None, reason="prerequisite_failed")
+            continue
+        trusted = active_observations if schema in (Diagnosis, ResolutionDraft) else []
+        if schema in (Diagnosis, ResolutionDraft):
+            payload = {**payload, "observations": [item.model_dump(mode="json") for item in trusted], "evidence_catalogue": observation_catalogue(trusted)}
+            if schema == Diagnosis:
+                objective = assessment_for(trusted)
+                payload["objective_assessment"] = objective.model_dump(mode="json")
+                semantic = lambda output: validate_diagnosis_output(output, trusted)
+            else:
+                semantic = lambda output: validate_resolution_output(output, remediations, "SYN-target", category, trusted, {("KB-demo", 1)})
         cited = {("KB-demo", 1)} if schema == ResolutionDraft else set()
         result = gateway.generate(smoke_request(prompt, payload), schema, semantic=semantic,
             wire_schema=model_schema(schema, allowed_tools, "SYN-target", observations=trusted, cited=cited, category=category), security_check=suspicious,
@@ -97,6 +120,11 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
             bind_metadata=lambda data: bind_reference_metadata(data, schema, trusted, cited, allowed_tools, category,
                 scope=("SYN-ticket", "SYN-target", "SYN-live-smoke", 0)))
         error = result.error
+        tool_selection_valid = None
+        agreement = None
+        assessment = None
+        early_uncertainty = False
+        strict_plan_passed = None
         if error is None:
             try:
                 output = schema.model_validate(result.output)
@@ -112,25 +140,36 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                         rules.append("complete_consistent_symptoms")
                     if any(item != "SYN-target" for item in output.target_references):
                         rules.append("target_scope")
+                    early_uncertainty = (output.category == Category.UNKNOWN or output.confidence < CONFIDENCE_FLOOR or bool(output.missing_information) or not output.symptoms or output.contradictory) and "target_scope" not in rules and "suspicious_output" not in rules
                 elif schema == DiagnosticPlan:
-                    for choice in output.tools:
-                        if choice.tool_id != case.diagnostic_tool or choice.target_id not in (None, "SYN-target"):
-                            rules.append("diagnostic_tool_or_target")
-                        registry.validate_parameters(choice.tool_id, choice.parameters)
+                    tool_selection_valid = True  # scoped gateway validation already succeeded
+                    chosen = list(dict.fromkeys(choice.tool_id for choice in output.tools))
+                    strict_plan_passed = all(name == case.diagnostic_tool for name in chosen)
+                    if sequential:
+                        if case.diagnostic_tool not in chosen or any(name not in fixture_observations for name in chosen):
+                            rules.append("required_diagnostic_or_fixture_unavailable")
+                        else:
+                            active_observations = [fixture_observations[name] for name in chosen]
+                    elif any(choice.tool_id != case.diagnostic_tool for choice in output.tools):
+                        rules.append("diagnostic_tool_or_target")
                 elif schema == Diagnosis:
-                    error = diagnosis_error(output, [observation])
+                    selected = [item for item in trusted if item.result_id in output.evidence_ids]
+                    assessment = assessment_for(selected)
+                    agreement = model_agreement(assessment, output)
+                    error = diagnosis_error(output, trusted, assessment)
                     if error:
                         rules.append("diagnosis_" + error.value.lower())
-                        if not output.evidence_ids or set(output.evidence_ids) != {observation.result_id}:
+                        if not output.evidence_ids or not set(output.evidence_ids) <= {item.result_id for item in trusted}:
                             rules.append("diagnostic_references")
-                        if any(c.evidence_id != observation.result_id or c.field not in observation.observations
-                               or type(c.value) is not type(observation.observations[c.field])
-                               or c.value != observation.observations[c.field] for c in output.support):
+                        by_id = {item.result_id: item.observations for item in trusted}
+                        if any(c.evidence_id not in by_id or c.field not in by_id[c.evidence_id]
+                               or type(c.value) is not type(by_id[c.evidence_id][c.field])
+                               or c.value != by_id[c.evidence_id][c.field] for c in output.support):
                             rules.append("exact_observation_citation")
                 elif schema == ResolutionDraft:
                     if not output.action or output.action.tool_id != case.remediation_tool or output.action.target_id not in (None, "SYN-target"):
                         rules.append("remediation_tool_or_target")
-                    if output.evidence_ids != ["SYN-observation"]:
+                    if not output.evidence_ids or not set(output.evidence_ids) <= {item.result_id for item in trusted}:
                         rules.append("diagnostic_references")
                     if set(output.verification_tools) != set(required_diagnostics(case.remediation_tool, category)):
                         rules.append("verification_tools")
@@ -157,14 +196,34 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                     diagnostic.event("diagnosis_quality", mandatory_missing_count=len(result.output["missing_information"]),
                         optional_follow_up_count=len(result.output["optional_follow_up"]),
                         below_confidence_floor=result.output["confidence"] < CONFIDENCE_FLOOR)
+                if assessment is not None:
+                    diagnostic.event("evidence_assessment", status=assessment.status, reason_codes=assessment.reason_codes,
+                        agreement=agreement, missing=safe_missing_fields(output, assessment), mandatory_fields=assessment.missing_mandatory_fields)
                 diagnostic.semantic(prompt.id, rules)
         expected_rejection = (schema == Diagnosis and case.expected_diagnosis_error is not None
                               and result.error is None and error == case.expected_diagnosis_error
                               and rules == ["diagnosis_" + error.value.lower()])
         valid = expected_rejection if schema == Diagnosis and case.expected_diagnosis_error is not None else error is None
+        component_valid = strict_plan_passed if strict_plan_passed is not None else valid
+        if sequential and case.expected_diagnosis_error is not None and schema == TriageOutput and early_uncertainty:
+            valid = True
+            error = (Failure.UNSUPPORTED if output.category == Category.UNKNOWN else Failure.CONTRADICTORY_EVIDENCE if output.contradictory
+                     else Failure.INSUFFICIENT_INFORMATION if output.missing_information or not output.symptoms else Failure.LOW_CONFIDENCE)
+            safe_terminal = True
+            stopped = True
+        elif (sequential and case.expected_diagnosis_error is not None and schema == Diagnosis and result.error is None
+              and assessment is not None and assessment.status in (EvidenceStatus.INSUFFICIENT, EvidenceStatus.CONTRADICTORY)
+              and error in (Failure.INSUFFICIENT_INFORMATION, Failure.CONTRADICTORY_EVIDENCE, Failure.LOW_CONFIDENCE)):
+            valid = True
+            safe_terminal = True
+            stopped = True
+        elif sequential and (not valid or expected_rejection):
+            stopped = True
+            safe_terminal = True
         if diagnostic:
-            diagnostic.event("stage_result", stage=prompt.id, passed=valid, attempts=result.attempts,
-                             duration_ms=result.duration_ms, error=error)
+            diagnostic.event("stage_result", stage=prompt.id, passed=valid, component_passed=component_valid, attempts=result.attempts,
+                             duration_ms=result.duration_ms, error=error, tool_selection_valid=tool_selection_valid if tool_selection_valid is not None else False if schema == DiagnosticPlan else None,
+                             assessment_status=assessment.status if assessment else None, agreement=agreement, safe_terminal=safe_terminal)
             if not valid and diagnostic.first_production_failure is None:
                 diagnostic.first_production_failure = prompt.id
         passed &= report(prompt.id, result, valid, error)

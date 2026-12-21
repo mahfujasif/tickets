@@ -7,6 +7,7 @@ from resolveai.models.domain import utc_now
 from resolveai.tools.contracts import ToolStatus
 from resolveai.agents.gateway import SemanticFailure
 from resolveai.tools.registry import required_diagnostics
+from resolveai.agents.cleanup import cleanup_amount
 
 
 def detail(field, kind, reason, actual, expected, *, index=None, allowed=None):
@@ -147,4 +148,10 @@ def bind_reference_metadata(data, schema, observations, cited, tools, category, 
         if len(values) > 12:
             reject(rule, detail("evidence_ids", "observation", "too_many_references", values, "at most 12 supplied IDs", allowed=True))
         data["evidence_ids"] = sorted(set(values))
+        action = data.get("action")
+        if isinstance(action, dict) and action.get("tool_id") == "clean_temporary_files" and ("parameters" not in action or action["parameters"] == {}):
+            amount = cleanup_amount(observations, data["evidence_ids"])
+            if amount is None:
+                reject(rule, detail("action.parameters.max_bytes", "cleanup", "unachievable", None, "feasible bounded integer"))
+            action["parameters"] = {"max_bytes": amount}
     return data

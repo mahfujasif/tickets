@@ -44,8 +44,11 @@ class EmptyParameters(Model):
     pass
 
 
+MAX_CLEANUP_BYTES = 1_000_000_000
+
+
 class CleanupParameters(Model):
-    max_bytes: Annotated[int, Field(strict=True, gt=0, le=1_000_000_000)]
+    max_bytes: Annotated[int, Field(strict=True, gt=0, le=MAX_CLEANUP_BYTES)]
 
 
 class AccountObservation(Model):

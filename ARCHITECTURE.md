@@ -401,3 +401,44 @@ Capstone/
 ```
 
 Layout is a future target; Phase 01 creates documentation only. Later ignore generated SQLite databases, indexes, evaluation outputs and logs while tracking synthetic source fixtures. SQLite supports local transactions and simple deployment; single-machine concurrency and durable checkpoint semantics need testing. Five agents have explicit roles, with deterministic graph nodes for low-level operations to limit latency and variability. Lexical fallback is portable and transparent but may miss semantic matches; compare retrieval quality against optional vector indexing after approval. ServiceNow REST enables the intended integration demonstration, while SQLite supports offline contract tests and evaluation. Remote permissions, mappings, concurrency and reconciliation require verification; assessment acceptance remains subject to the assessor. Small hosted LLM tool/JSON reliability and network availability require bounded failure paths. Simulated approval demonstrates policy workflow; production authentication and real audit retention are separate scope.
+
+## Phase 05 refinement — hybrid diagnostic evidence assessment
+
+The owner-reported seven-case live qualification at `d184fe7` passed 1/7 cases (0/5 positives; both negative diagnostic checks rejected). The phase retains the hosted model plus independent policy and verification. A deterministic diagnostic evidence assessment is introduced before the model's interpretation and recomputed for its selected evidence before a result may progress. This creates a typed separation of objective condition, supported probable hypothesis, and model interpretation/concerns. The refinement is within Phase 05 individual agents; no LangGraph workflow or persisted workflow recovery has been introduced.
+
+```mermaid
+flowchart TD
+    A[Trusted incident category and target] --> P[LLM diagnostic tool selection]
+    P --> V[Scoped registry validation]
+    V --> T[Read-only simulated tool dispatcher]
+    T --> E[Persisted scoped current observations]
+    E --> D[Deterministic evidence assessment v1]
+    D --> L[LLM hypothesis, evidence selection and explanation]
+    E --> L
+    L --> C[Exact citation and selected-evidence reassessment]
+    C --> G{Objective sufficiency and model guard checks}
+    G -->|Missing, conflict, invalid or low confidence| S[Safe escalation]
+    G -->|Sufficient| R[Resolution proposal agent]
+    R --> B[Trusted bounded parameter derivation]
+    B --> Q[Independent policy and approvals]
+    Q --> X[Controlled executor and verification]
+```
+
+`EvidenceAssessment` contains version, category, status, reason codes, required fields/evidence, observed evidence IDs/fields, missing mandatory fields and supported hypothesis codes. The typed statuses distinguish confirmed observed condition, supported probable cause, insufficient evidence, contradictory evidence, stale/invalid evidence and unsupported category. The assessment reads only the trusted category, reported incident text and validated read-only observations. It validates scope (ticket, target, correlation, target version), allowed tool/category, successful status, five-minute freshness and conflicting identity/tool observations. A report is corroboration for a hypothesis; it carries no authority to execute. Rules use no fixture IDs, evaluator labels, hidden simulator state or expected evaluation outputs.
+
+| Category | Evidence assessment v1 (diagnostic sufficiency) | Supported technical finding |
+|---|---|---|
+| Password reset | Account status shows failed authentication on enabled/unlocked account, plus explicit reported expired-password message | Probable credential expiry; direct expiry is not observed |
+| Account lockout | locked=true and auth_ok=false | Confirmed account lockout condition |
+| VPN connectivity | connected=false and a non-none failure reason | Confirmed disconnected condition |
+| Database connection failure | Pool unhealthy or active=capacity, or database reachable/connection_ok false; when both are supplied conflicting results from the same tool are rejected | Pool or connectivity problem |
+| Application unavailability | unhealthy service; healthy=true with running=false conflicts | Confirmed unhealthy application condition |
+| Disk exhaustion | used_percent >= 85 | Confirmed utilisation threshold condition |
+| Email connectivity | availability=false or send_receive_ok=false; unavailable with successful send/receive conflicts | Confirmed email condition |
+| High CPU utilisation | cpu_percent >= 80 | Confirmed CPU threshold condition; source attribution requires separate evidence |
+
+The LLM still classifies incidents, chooses authorised diagnostics, interprets symptoms, selects evidence IDs/fields, supplies a hypothesis code, free-text explanation, confidence, alternatives and unresolved concerns, and chooses eligible remediation intent. The model-facing schema advertises a hypothesis code and recognised technical missing-field choices. Existing legacy typed responses without a code remain compatible and are recorded as unassessed model hypothesis; no explicit agreement is inferred from free prose. The objective supported codes, selected assessment and model agreement are separate output fields. Contradictory, low-confidence, missing-information or explicit unsupported/disagreeing model output fails safely even when objective conditions are confirmed. A model-generated code cannot override insufficient objective evidence. Exact reference and abnormality validation remain mandatory, including a cited abnormal observation from a tool supporting the selected objective finding. The Resolution Agent recomputes assessment from current persisted selected evidence, so a failed diagnostic or manipulated result cannot authorise a proposal. The objective rule validates technical sufficiency, not semantic truth of every free-text statement; broader causal claims remain hypotheses.
+
+Disk cleanup separates the selected tool from optional parameter derivation. If the model omits max_bytes, the application derives the minimum integer amount that places observed utilisation strictly below 85%, bounded by the existing 1,000,000,000-byte tool limit and observed eligible temporary bytes. Feasibility uses the same utilisation formula as the simulator and checks rounding. Explicit incompatible amounts and unachievable outcomes are rejected; no limit is raised. This is a resolution proposal prerequisite, and the existing lower-level policy/approval/ledger and independent post-action verification retain their existing contracts, including tests for partial unsuccessful remediation. The proposal contains canonical actual parameters before digest construction.
+
+Component qualification preserves the seven original cases and strict expected single-tool/outcome checks; isolated resolution may be tested after a failed interpretation without workflow progression or execution. Sequential qualification is a separate synthetic reasoning harness: prerequisites gate downstream requests, selected applicable diagnostics receive only predefined synthetic observations for the selected tools, unavailable required evidence stops the case, and legitimate negative uncertainty can terminate early with explicit skipped stages. Extra authorised network observations are available only in the sequential synthetic catalogue when selected, with no silent substitution for the required diagnostic. No real or simulated mutation is executed in either live qualification mode. Metrics distinguish attempted positive diagnostic acceptance, correct negative diagnostic rejection, authorised tool selection validity, explicit model/evidence agreement (with unassessed/concern counts), safe sequential termination, requests and latency. Full workflow state, approval pause/resume, recovery, cumulative durable accounting and lifecycle orchestration remain Phase 06 dependencies.

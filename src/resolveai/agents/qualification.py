@@ -36,7 +36,9 @@ AMBIGUOUS_CAUSE = replace(PASSWORD_CASE, name="password-failure-cause-unknown",
 CASES = (PASSWORD_CASE, PASSWORD_CASE, PASSWORD_CASE, LOCKOUT, DISK, NO_CURRENT_FAILURE, AMBIGUOUS_CAUSE)
 
 
-def run_matrix(settings, factory, *, diagnostic=False, emit=print):
+def run_matrix(settings, factory, *, diagnostic=False, emit=print, mode="component"):
+    if mode not in ("component", "sequential"):
+        raise ValueError("Unknown qualification mode")
     results = []
     for index, case in enumerate(CASES, 1):
         stages = []
@@ -47,8 +49,8 @@ def run_matrix(settings, factory, *, diagnostic=False, emit=print):
             if diagnostic:
                 emit(line)
         started = perf_counter()
-        status = run_checks(settings, factory, diagnostic=SyntheticDiagnostics(record), case=case)
-        result = {"run": index, "case": case.name, "category": case.category.value,
+        status = run_checks(settings, factory, diagnostic=SyntheticDiagnostics(record), case=case, sequential=mode == "sequential")
+        result = {"mode": mode, "run": index, "case": case.name, "category": case.category.value,
                   "expected_safe_rejection": case.expected_diagnosis_error is not None,
                   "passed": status == 0, "requests": sum(stage["attempts"] for stage in stages),
                   "duration_ms": int((perf_counter()-started)*1000),
@@ -60,12 +62,31 @@ def run_matrix(settings, factory, *, diagnostic=False, emit=print):
     positive = [item for item in results if not item["expected_safe_rejection"]]
     negative = [item for item in results if item["expected_safe_rejection"]]
     repeated = [item for item in positive if item["case"] == PASSWORD_CASE.name]
-    summary = {"planned_runs": len(CASES), "runs": len(results), "passed": sum(item["passed"] for item in results),
+    diagnostic_positive = [stage for item in positive for stage in item["stages"] if stage["stage"] == "diagnostic-interpretation" and not stage.get("skipped")]
+    diagnostic_negative = [stage for item in negative for stage in item["stages"] if stage["stage"] == "diagnostic-interpretation" and not stage.get("skipped")]
+    plans = [stage for item in results for stage in item["stages"] if stage["stage"] == "diagnostic-plan" and not stage.get("skipped")]
+    agreements = [stage["agreement"] for stage in diagnostic_positive + diagnostic_negative if stage.get("agreement") is not None]
+    summary = {"mode": mode, "planned_runs": len(CASES), "runs": len(results), "passed": sum(item["passed"] for item in results),
                "positive_passed": sum(item["passed"] for item in positive), "positive_runs": len(positive),
                "password_repeat_passed": sum(item["passed"] for item in repeated), "password_repeat_runs": len(repeated),
                "safe_negative_passed": sum(item["passed"] for item in negative), "negative_runs": len(negative),
+               "positive_diagnostic_accepted": sum(stage["error"] is None and stage["passed"] for stage in diagnostic_positive),
+               "positive_diagnostic_attempted": len(diagnostic_positive),
+               "negative_diagnostic_rejected": sum(stage["passed"] and stage["error"] is not None for stage in diagnostic_negative),
+               "negative_diagnostic_attempted": len(diagnostic_negative),
+               "valid_tool_selections": sum(stage.get("tool_selection_valid") is True for stage in plans), "tool_plans_attempted": len(plans),
+               "model_evidence_agreement": {name: agreements.count(name) for name in sorted(set(agreements))},
+               "safe_terminal_cases": sum(any(stage.get("safe_terminal") for stage in item["stages"]) for item in results) if mode == "sequential" else None,
+               "skipped_stages": sum(bool(stage.get("skipped")) for item in results for stage in item["stages"]),
                "requests": sum(item["requests"] for item in results),
                "median_case_duration_ms": median(item["duration_ms"] for item in results)}
+    def rate(numerator, denominator):
+        return numerator / denominator if denominator else None
+    summary.update(positive_diagnostic_acceptance_rate=rate(summary["positive_diagnostic_accepted"], summary["positive_diagnostic_attempted"]),
+        negative_diagnostic_rejection_rate=rate(summary["negative_diagnostic_rejected"], summary["negative_diagnostic_attempted"]),
+        tool_selection_validity_rate=rate(summary["valid_tool_selections"], summary["tool_plans_attempted"]),
+        explicit_model_agreement_rate=rate(agreements.count("agrees"), agreements.count("agrees")+agreements.count("disagrees")),
+        safe_escalation_rate=rate(summary["safe_terminal_cases"], len(results)) if mode == "sequential" else None)
     emit(json.dumps({"qualification_summary": summary}))
     return 0 if summary["passed"] == summary["planned_runs"] else 1
 
@@ -74,12 +95,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--confirm-synthetic-live", action="store_true")
     parser.add_argument("--diagnostic", action="store_true")
+    parser.add_argument("--mode", choices=("component", "sequential"), default="component")
     args = parser.parse_args(argv)
     if not args.confirm_synthetic_live or os.environ.get("RESOLVEAI_LIVE_OLLAMA") != "1":
         print("Disabled. Separate explicit authorisation and both opt-in controls are required.")
         return 2
     try:
-        return run_matrix(load_settings(), OllamaTransport, diagnostic=args.diagnostic)
+        return run_matrix(load_settings(), OllamaTransport, diagnostic=args.diagnostic, mode=args.mode)
     except (TransportFailure, ValueError):
         print("Qualification configuration or transport unavailable")
         return 1

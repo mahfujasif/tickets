@@ -18,7 +18,7 @@ class AgentAuditLogger:
         event = AuditEvent(ticket_id=value["ticket_id"], correlation_id=value["correlation_id"],
             workflow_id=value["workflow_id"], component="agents", event_type=event_type,
             status="failed" if error else "pending" if event_type == "agent_invocation" else "success",
-            decision_summary=event_type, error=error, agent=value.get("agent"),
+            decision_summary=value.get("decision_summary", event_type), error=error, agent=value.get("agent"),
             template_id=value.get("template"), template_version=value.get("version"),
             model_id=value.get("model"), disposition=value.get("disposition"),
             llm_attempt=value.get("attempt"), validation_status=value.get("validation"),

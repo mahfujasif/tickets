@@ -182,3 +182,19 @@ Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
 ```
 
 The nominal matrix has 26 model requests across seven independent runs, each bounded by the unchanged six-request limit. Live qualification remains pending; use the focused live smoke command for an initial targeted retest.
+
+### Hybrid diagnostic assessment and qualification modes
+
+The Diagnostic Agent now evaluates typed, current scoped evidence using versioned rules across all eight supported categories, alongside the model's hypothesis, selected citations, explanation, confidence and concerns. Objective findings and model agreement are distinct. Genuine uncertainty, disagreement, invalid evidence and low confidence still prevent progression. Omitted disk cleanup amounts can be derived from selected trusted observations under the existing maximum and strict below-85% verification threshold; unachievable or unsafe proposals fail closed.
+
+The seven-case qualification fixture is retained in default component mode. The sequential mode stops after failed prerequisites and records skipped stages, with no resolution proposal after unresolved diagnosis. Both modes report separate acceptance, rejection, tool validity, agreement, request and latency measures. See the Phase 05 verification report for the owner-reported live baseline, rule details and offline results.
+
+Only following separate explicit approval:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.qualification --confirm-synthetic-live --mode component --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+Use `--mode sequential` for a separately authorised sequential qualification run. Both modes use synthetic fixtures and invoke no remediation execution. Live qualification remains pending.

@@ -7,6 +7,7 @@ from resolveai.models.domain import Category, Identifier, Incident, KnowledgeArt
 from resolveai.rag.models import RetrievalResponse
 from resolveai.tools.contracts import DiagnosticResult, PolicyDecision, ProposedAction, VerificationResult
 from resolveai.agents.gateway import Failure
+from resolveai.agents.evidence_assessment import EvidenceAssessment, Hypothesis, Agreement
 
 Brief = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 Confidence = Annotated[float, Field(strict=True, ge=0, le=1)]
@@ -67,6 +68,8 @@ class ObservationCitation(Model):
 
 class Diagnosis(Model):
     root_cause: Brief
+    hypothesis_code: Hypothesis | None = None
+    missing_evidence_fields: list[Brief] = Field(default_factory=list, max_length=8)
     confidence: Confidence
     evidence_ids: list[Identifier] = Field(max_length=12)
     support: list[ObservationCitation] = Field(min_length=1, max_length=12)
@@ -80,6 +83,8 @@ class Diagnosis(Model):
 class DiagnosticOutput(Model):
     observations: list[DiagnosticResult] = Field(max_length=12)
     diagnosis: Diagnosis | None = None
+    assessment: EvidenceAssessment | None = None
+    agreement: Agreement | None = None
 
 
 class Citation(Model):
