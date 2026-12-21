@@ -424,3 +424,80 @@ If remaining failures are legitimate uncertainty or incorrect selected reference
 Routine recommendation used four model requests; missing information awaited information after one; invalid output escalated after two; unsupported action escalated after four; budget exhaustion escalated after one; prompt injection escalated without model dispatch; failed verification escalated after four. All 325 baseline tests remain and 17 new regressions pass. Git comparison against `5cc2d2e` shows no changes to accepted data, original smoke scripts, or frozen retrieval configuration/results. No dependencies installed, no live requests, no real infrastructure operations, commits or pushes. No held-out labels were used for correction.
 
 **Quality gate: CONDITIONAL PASS for the offline corrective implementation; live production semantic qualification remains unresolved.** The reported live diagnostic planning pass is preserved as owner-reported evidence. The precise original rejected reference values were not captured and the corrected live path has not been exercised. Phase 06 is not started.
+
+## 22. Prompt 06.5 — targeted semantic remediation (21 December 2026)
+
+Accepted offline baseline `60871bf` contained 342 passing tests. The owner reported a third live diagnostic run with eight of ten checks passing, including two of four production checks. These results are owner-reported; no additional live requests were executed by Codex.
+
+| Check | Owner-reported outcome | Attempts | Duration (ms) |
+|---|---|---:|---:|
+| Five elementary Ollama checks | All PASS | — | — |
+| Triage | PASS | 1 | 5552 |
+| Diagnostic planning | PASS | 1 | 1637 |
+| Diagnostic interpretation | FAIL, INSUFFICIENT_INFORMATION | 1 | 10392 |
+| Resolution proposal | FAIL, duplicated evidence_ids | 2 | 15445 |
+| Invalid input safe failure | PASS | 0 | — |
+
+Overall reported exit code 1. Triage V3 and diagnostic planning V2 prompts and the existing default positive smoke context are preserved. The owner-reported resolution retry confirms that the shared semantic corrective retry path was reached, but the duplicate was repeated.
+
+### Resolution reference canonicalisation
+
+Resolution evidence IDs represent a set of persisted diagnostic result identities. `action_digest` already sorts IDs, `current_diagnostics` indexes evidence by diagnostic tool and policy requires distinct required diagnostic tool coverage. Repeating one ID cannot establish additional evidence. The observed duplicate `['SYN-observation', 'SYN-observation']` therefore represents one selection. The previous resolution validator rejected an otherwise authorised repeated reference and consumed a corrective attempt unnecessarily.
+
+The shared metadata binder now verifies every supplied ID against a trusted catalogue before sorting and deduplicating resolution-only ID lists. It rejects unknown IDs, conflicting records for the same ID, out-of-scope ticket/target/run/version, failed or expired observations and more than 12 supplied references. No supplied values or article metadata are merged. The strict final unique-list validator remains in place; diagnosis citation duplicate handling is unchanged because citation selection has a different contract. The gateway records safe canonicalisation count events with no raw identifiers; the trusted audit sink records the event. The Resolution Agent rereads the canonical selected IDs after model inference and compares current scoped payloads to the pre-inference snapshots before constructing a proposal and invoking policy. Policy rejects noncanonical duplicate lists supplied directly through the lower-level interface. Canonical proposals retain stable policy digests across input ordering, and duplicate references never satisfy extra diagnostic requirements. Existing approval binding and deterministic policy logic remain mandatory.
+
+### Diagnostic interpretation uncertainty
+
+The original live synthetic positive ticket explicitly reports an expired-password sign-in error affecting one user with others working. Its `check_account_status` observation has locked=false, enabled=true, privileged=false, identity_verified=true, reset_complete=false and auth_ok=false. This is the registry's required diagnostic tool for password reset. The existing development fixture SYN-00-00 also explicitly reports password expiry and the persisted diagnostic test confirms failed authentication on an enabled, unlocked account. The account observation has no direct credential-expiry field: the report plus compatible failure supports a probable credential-expiry hypothesis, not a proven root cause. Independent policy still checks hidden state/preconditions including reset_requested and determines whether the proposed action may proceed. The synthetic smoke does not execute diagnostics or remediation against real or simulated resources; its observation is a fixed typed sample. The persisted development regression uses the actual SQLite simulator and diagnostic reader.
+
+The observed `diagnosis_insufficient_information` means exact citation validation and abnormality checks succeeded, but `Diagnosis.missing_information` contained entries. The owner reported two entries, without their actual contents, so it is not possible to determine whether those were essential or optional. No required diagnostic tool is absent from the positive smoke. The confirmed contract limitation was that the model had one missing-information list for both blocking questions and useful contextual follow-up. The prior prompt did not distinguish them explicitly.
+
+Diagnosis V4 clarifies probable versus proven cause and adds optional_follow_up as a separate bounded field (default empty for existing responses). Essential missing facts remain in missing_information and block progression. The application never transfers a model-supplied missing fact into optional follow-up, changes confidence, or retries solely for uncertainty. The existing 0.70 confidence floor, contradiction handling, abnormality predicates and exact reference checks are preserved. Optional follow-up is returned in the structured diagnosis and safe diagnostics report counts for both lists. The existing positive expected result is unchanged; negative cases have independent expectations defined before live execution.
+
+### Synthetic qualification matrix
+
+`resolveai.agents.qualification` defines seven independent synthetic runs, separate from all accepted development/held-out datasets. Each uses the existing smoke gateway, prompts, contracts and shared validators with an independent six-request budget. No real or simulated remediation is executed by the qualification script. The positive checks intentionally exercise the same independent production reasoning prompts as the original smoke; this is a model contract qualification, not workflow orchestration or an end-to-end remediation evaluation.
+
+| Case | Runs | Expected outcome |
+|---|---:|---|
+| Original explicit expired-password case | 3 | All four production checks pass independently |
+| Explicit account lockout, locked account and authentication failure | 1 | All four production checks pass; eligible unlock proposal |
+| Disk at 95% with eligible temporary bytes | 1 | All four production checks pass; bounded cleanup proposal |
+| Earlier expired-password report, current authentication succeeds | 1 | Valid diagnostic references but CONTRADICTORY_EVIDENCE; resolution not invoked |
+| Password reset request, generic authentication failure without cause-specific evidence | 1 | INSUFFICIENT_INFORMATION; resolution not invoked |
+
+Nominal request count is 26 across seven independent runs (five positives x four, two negatives x three). Each run retains the existing six-request ceiling and deadline, so the upper bound is 42 attempts across separately scoped runs, not a larger workflow budget. The matrix measures per-stage attempts/duration and exact expected outcome, positive pass count, negative safe-rejection count, password-repeat pass count, total requests and median elapsed case duration. It stops subsequent cases after a timeout. No thresholds are inferred from this small matrix and no matrix live results exist yet. All seven scripted matrix cases were exercised in offline tests using explicitly mocked responses.
+
+### Separately approved live commands
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.live_smoke --confirm-synthetic-live --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+After separate approval for the larger qualification run:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.qualification --confirm-synthetic-live --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+The full progressive diagnostic remains available as `resolveai.agents.ollama_diagnostic --confirm-synthetic-live --diagnostic` under the same opt-ins. No live qualification success is claimed. If the model continues to report essential uncertainty, safe escalation must remain. Phase 06 remains pending explicit authorisation.
+
+The disk qualification case additionally checks that the proposed cleanup amount does not exceed observed eligible temporary capacity and would bring utilisation below the existing 85% verification threshold. Two negative mocked parameter regressions confirm that a cleanup amount leaving the disk at 85% or exceeding available temporary capacity fails the qualification check.
+
+### Final offline verification evidence
+
+| Check | Actual result |
+|---|---|
+| `-m pip check` | No broken requirements found |
+| `-m pytest tests/test_targeted_semantics.py -q --tb=short` | 15 passed in 5.93 s |
+| `-m pytest --collect-only -q` | 357 collected in 4.04 s |
+| `-m pytest -q --tb=short` | 357 passed in 40.28 s; zero failures, skips or errors |
+| `-m resolveai.agents.demo` | Seven expected scripted outcomes; `.test-artifacts/phase05-demo-6ca14d18-4c6d-4c34-9185-498f6398b638/results.json` |
+
+The full regression suite preserves 342 baseline tests and adds 15 tests covering exact live duplicate canonicalisation, mixed unknown/duplicate rejection, canonical digest and audit, conflicting/foreign/stale metadata, optional versus mandatory diagnostic uncertainty, zero-retry safe escalation, post-inference evidence change rejection, cross-workflow rejection, the seven-case matrix and its opt-in guard, and disk feasibility checks. The mocked matrix passed all five positive and both negative cases in 26 model requests; this is synthetic test evidence only. Routine demonstration recommended resolution in four requests, missing information awaited information in one, invalid output escalated in two, unsupported action escalated in four, budget exhaustion escalated in one, injection escalated in zero, and failed verification escalated in four. No changes appear under data, original smoke scripts or frozen retrieval configuration/results in the baseline comparison. No held-out labels, live requests, installations, real infrastructure operations, commits or pushes occurred. Current changed-file endpoint scan returned no matches.
+
+**Updated quality gate: CONDITIONAL PASS for final targeted offline remediation; live qualification remains pending.** The two unreported missing-information phrases prevent attributing the prior diagnosis failure to optional context with certainty. The live retest must establish whether the model distinguishes optional follow-up from essential uncertainty, and whether the canonical reference fix and broader synthetic matrix succeed. Phase 06 is not started.

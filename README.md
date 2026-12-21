@@ -168,3 +168,17 @@ The owner-reported progressive live run passed stages A-E but failed each produc
 ### Scoped evidence selection and reference diagnostics
 
 The second owner-reported live diagnostic passed basic compatibility and diagnostic planning. Triage confidence and reference selection in diagnosis/resolution remain open. V3 triage distinguishes essential classification information from optional later context. The new shared reference catalogue constrains model selections to trusted observation IDs/fields and retrieved article IDs. Omitted derived observation values, unique article versions and required verification tool IDs are bound from trusted selections; supplied incorrect values and unknown references are rejected. Synthetic diagnostic mode reports exact failed fields, indexes, reason/type and catalogue membership without printing unknown identifiers. Legitimate uncertainty still fails closed. The approved live retest commands above exercise the corrected production request path.
+
+### Final targeted semantic remediation and qualification matrix
+
+Prompt 06.5 canonicalises identical authorised resolution evidence IDs before final proposal validation and policy digest construction. All IDs are checked first, conflicting/stale/foreign observations fail closed, and selected persisted evidence is reread after inference. Diagnostic V4 distinguishes mandatory missing facts from optional later context; genuine missing evidence, low confidence and contradictions still block progression. Triage and diagnostic planning retain their previously successful prompts.
+
+The new seven-run synthetic qualification matrix covers three independent repeats of the existing password case, an account lockout, disk exhaustion and two safe diagnostic rejection cases. It reports stage attempts, latency, positive and negative outcomes and password-repeat reliability. It uses no held-out data and executes no remediation. Live execution requires separate approval and both opt-in controls:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.qualification --confirm-synthetic-live --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+The nominal matrix has 26 model requests across seven independent runs, each bounded by the unchanged six-request limit. Live qualification remains pending; use the focused live smoke command for an initial targeted retest.

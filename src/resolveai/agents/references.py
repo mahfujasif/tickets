@@ -1,5 +1,10 @@
 """Reference selection and trusted metadata binding for Phase 05 reasoning requests."""
+import json
+from datetime import timedelta
+
 from resolveai.agents.contracts import Diagnosis, ResolutionDraft
+from resolveai.models.domain import utc_now
+from resolveai.tools.contracts import ToolStatus
 from resolveai.agents.gateway import SemanticFailure
 from resolveai.tools.registry import required_diagnostics
 
@@ -62,11 +67,23 @@ def constrain_schema(result, schema, observations, cited, tools, category):
         result["required"].remove("verification_tools")
 
 
-def bind_reference_metadata(data, schema, observations, cited, tools, category):
+def bind_reference_metadata(data, schema, observations, cited, tools, category, *, scope=None):
     """Resolve only omitted derived fields; never replace supplied selections or values."""
     if not isinstance(data, dict) or schema not in (Diagnosis, ResolutionDraft):
         return data
-    by_id = {item.result_id: item.observations for item in observations}
+    by_id = {}
+    fingerprints = {}
+    for index, item in enumerate(observations):
+        fingerprint = json.dumps(item.model_dump(mode="json"), sort_keys=True)
+        if item.result_id in fingerprints and fingerprints[item.result_id] != fingerprint:
+            reject("diagnostic_references", detail("persisted_observations", "observation", "conflicting_metadata", item.result_id, "one trusted record", index=index, allowed=False))
+        fingerprints[item.result_id] = fingerprint
+        if scope is not None and (item.ticket_id, item.target_id, item.correlation_id, item.target_version) != scope:
+            reject("diagnostic_references", detail("persisted_observations", "observation", "inconsistent_scope", item.result_id, "current scoped observation", index=index, allowed=False))
+        now = utc_now()
+        if item.status != ToolStatus.OK or not now-timedelta(minutes=5) <= item.observed_at <= now:
+            reject("diagnostic_references", detail("persisted_observations", "observation", "stale_or_failed", item.result_id, "fresh successful observation", index=index, allowed=False))
+        by_id[item.result_id] = item.observations
     rule = "diagnostic_references" if schema == Diagnosis else "resolution_references"
     # Check supplied IDs before any metadata binding, including structurally incomplete responses.
     if "evidence_ids" in data:
@@ -123,4 +140,11 @@ def bind_reference_metadata(data, schema, observations, cited, tools, category):
                 data["verification_tools"] = list(required)
             else:
                 check_ids(data["verification_tools"], set(required), "verification_tools", "verification_tool", rule, defer_format=True)
+    # Resolution evidence is a set of authorised result IDs, not repeated observations.
+    # All supplied IDs have already been checked, including repeated and unknown IDs.
+    if schema == ResolutionDraft and isinstance(data.get("evidence_ids"), list):
+        values = data["evidence_ids"]
+        if len(values) > 12:
+            reject(rule, detail("evidence_ids", "observation", "too_many_references", values, "at most 12 supplied IDs", allowed=True))
+        data["evidence_ids"] = sorted(set(values))
     return data

@@ -19,6 +19,8 @@ def action_digest(action, actor):
 
 
 def current_diagnostics(connection, action, target):
+    if len(action.evidence_ids) != len(set(action.evidence_ids)):
+        raise Denied("Noncanonical diagnostic references")
     found = {}
     for identifier in action.evidence_ids:
         row = connection.execute("SELECT payload FROM diagnostic_results WHERE id=?", (identifier,)).fetchone()

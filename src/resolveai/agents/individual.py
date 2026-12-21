@@ -271,7 +271,8 @@ class ReasoningAgent(AgentBase):
         response = self.gateway.generate(request(prompt, context, safe_data(payload)), schema,
             semantic=semantic, wire_schema=model_schema(schema, tools, context.incident.target_id, observations=observations, cited=cited, category=context.target_type), security_check=suspicious,
             preflight=lambda data: response_preflight(data, schema, tools, context.incident.target_id),
-            bind_metadata=lambda data: bind_reference_metadata(data, schema, observations, cited, tools, context.target_type))
+            bind_metadata=lambda data: bind_reference_metadata(data, schema, observations, cited, tools, context.target_type,
+                scope=(context.incident.id, context.incident.target_id, context.correlation_id, context.target_version)))
         if response.error:
             raise TransportFailure(response.error)
         if suspicious(json.dumps(response.output, ensure_ascii=False)):
@@ -284,8 +285,8 @@ def read_scoped_evidence(agent, context, identifiers):
         return agent.read_evidence(context, identifiers)
     except EvidenceReferenceDenied as exc:
         agent.logger.info(json.dumps({"timestamp": utc_now().isoformat(), "event_type": "evidence_reference_rejected",
-            "agent": agent.name, "ticket_id": context.incident.id, "correlation_id": context.correlation_id,
-            "details": exc.details}))
+            "agent": agent.name, "ticket_id": context.incident.id, "workflow_id": context.workflow_id, "correlation_id": context.correlation_id,
+            "error": Failure.INVALID_OUTPUT, "details": exc.details}))
         if agent.gateway.diagnostic and all(value.startswith("SYN-") for value in
                 (context.incident.id, context.workflow_id, context.correlation_id)):
             agent.gateway.diagnostic.semantic(agent.name, ["persisted_reference_rejected"], details=exc.details)
@@ -488,6 +489,12 @@ class ResolutionAgent(ReasoningAgent):
                     or not draft.evidence_ids or not set(draft.evidence_ids) <= {item.result_id for item in observations}
                     or not draft.article_references or not {(item.article_id, item.version) for item in draft.article_references} <= cited
                     or set(draft.verification_tools) != set(required_diagnostics(choice.tool_id, context.target_type))):
+                return self.fail(context, started, Failure.INVALID_OUTPUT)
+            # Recheck selected evidence after inference, before constructing a proposal/digest.
+            current = read_scoped_evidence(self, context, draft.evidence_ids)
+            previous = {item.result_id: json.dumps(item.model_dump(mode="json"), sort_keys=True) for item in observations}
+            if ([item.result_id for item in current] != draft.evidence_ids or any(
+                    json.dumps(item.model_dump(mode="json"), sort_keys=True) != previous.get(item.result_id) for item in current)):
                 return self.fail(context, started, Failure.INVALID_OUTPUT)
             parameters = self.registry.validate_parameters(choice.tool_id, choice.parameters)
             proposal = ProposedAction(action_id=new_id(), plan_step_id=new_id(), ticket_id=context.incident.id,

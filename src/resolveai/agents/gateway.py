@@ -288,7 +288,17 @@ class LLMGateway:
                     if preflight:
                         preflight(parsed)
                     if bind_metadata:
+                        original_ids = parsed.get("evidence_ids") if isinstance(parsed, dict) else None
+                        original_count = len(original_ids) if isinstance(original_ids, list) else None
                         parsed = bind_metadata(parsed)
+                        canonical_ids = parsed.get("evidence_ids") if isinstance(parsed, dict) else None
+                        if (original_count is not None and isinstance(canonical_ids, list) and len(canonical_ids) < original_count):
+                            if diagnostic:
+                                diagnostic.event("reference_canonicalisation", field="evidence_ids", supplied_count=original_count,
+                                    unique_count=len(canonical_ids), removed_count=original_count-len(canonical_ids))
+                            self.logger.info(json.dumps({"event_type": "reference_canonicalisation", "timestamp": utc_now().isoformat(),
+                                "ticket_id": request.ticket_id, "workflow_id": request.workflow_id, "correlation_id": request.correlation_id, "field": "evidence_ids",
+                                "supplied_count": original_count, "unique_count": len(canonical_ids)}))
                     detail = "schema_validation"
                     validated = schema.model_validate(parsed).model_dump(mode="json")
                     detail = "sanitized_schema_validation"

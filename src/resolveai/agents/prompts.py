@@ -30,10 +30,13 @@ DIAGNOSTIC_PLAN = Prompt("diagnostic-plan", 2, "Select at most four distinct rel
     "The target is bound by the application; omit target_id or use the supplied target. Every diagnostic takes an empty parameters object {}. "
     'Example tool choice: {"tool_id":"check_network_connectivity","parameters":{}}. Copy argument VALUES only; never copy schema metadata. '
     "Do not propose mutation."+BASE)
-DIAGNOSIS = Prompt("diagnostic-interpretation", 3, "Interpret actual observations. Select support from evidence_catalogue: copy evidence_id and field exactly. "
+DIAGNOSIS = Prompt("diagnostic-interpretation", 4, "Interpret actual observations. Select support from evidence_catalogue: copy evidence_id and field exactly. "
     "Each support item contains evidence_id and field from the same catalogue row. Omit value and evidence_ids to let the application bind the persisted scalar and derive selected IDs. "
     "If supplied, these must exactly match the selected evidence and scalar values. Never invent IDs, fields, or values. "
-    "Supply probable cause, alternatives, confidence and missing facts; report contradictions honestly."+BASE)
+    "Assess a probable cause from the reported symptom and observed evidence, without requiring proof of a unique root cause. "
+    "missing_information is only for facts whose absence prevents a credible probable diagnosis. Put useful but nonessential later checks, exact timestamps, history and remediation verification in optional_follow_up. "
+    "A reported explicit error and a compatible abnormal observation can support a probable cause; a generic symptom with ambiguous or contradictory observations may require more evidence. "
+    "Do not claim that a reported cause was directly observed. Keep missing_information when an essential fact is genuinely absent, and report honest confidence and contradictions."+BASE)
 
 RESOLUTION = Prompt("resolution-proposal", 3, "Propose at most one eligible remediation from the supplied catalogue. "
     "Use its tool ID and actual argument values. Target is bound by the application; omit target_id or use supplied target. "

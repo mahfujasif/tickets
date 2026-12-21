@@ -71,7 +71,8 @@ class Diagnosis(Model):
     evidence_ids: list[Identifier] = Field(max_length=12)
     support: list[ObservationCitation] = Field(min_length=1, max_length=12)
     alternatives: list[Brief] = Field(max_length=4)
-    missing_information: list[Brief] = Field(max_length=5)
+    missing_information: list[Brief] = Field(max_length=5, description="Facts whose absence prevents a probable diagnosis")
+    optional_follow_up: list[Brief] = Field(default_factory=list, max_length=5, description="Useful later context that does not prevent the current probable diagnosis")
     contradictory: StrictBool
     rationale: Brief
 
