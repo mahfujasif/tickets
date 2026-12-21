@@ -70,3 +70,7 @@ Prompt 06.2 live qualification update: the owner reported four live model-depend
 Phase 05 live semantic correction: owner-reported elementary compatibility probes passed; all four production responses failed semantic validation. V2 prompts, compact scoped tool schemas, scalar citation schema and shared semantic correction are implemented. The transport/model and limits remain unchanged. Live production qualification awaits separately approved retest; Phase 06 has not begun.
 
 Corrective offline gate evidence: 325 tests collected and passed in 31.69 seconds, including all 308 baseline tests and 17 new regressions. Seven offline demonstration cases completed. CONDITIONAL PASS for the offline corrective implementation, with live production semantic qualification unresolved.
+
+Second owner-reported live diagnostic: elementary compatibility and diagnostic planning passed; triage confidence/completeness and diagnosis/resolution reference validation failed. V3 triage, scoped reference catalogues, trusted omitted-metadata binding and field-specific synthetic diagnostic reporting implemented. No confidence, policy, model or budget changes. Live production qualification still requires separate approved retesting. Phase 06 remains pending.
+
+Offline corrective evidence: 342 tests passed in 38.33 seconds (all 325 baseline tests plus 17 regressions), and all seven synthetic demonstrations completed with expected outcomes. CONDITIONAL PASS offline; live semantic qualification unresolved.

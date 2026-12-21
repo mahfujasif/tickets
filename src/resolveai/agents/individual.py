@@ -10,7 +10,10 @@ from resolveai.agents.contracts import (
     TriageOutput, TriageResult, ValidationAgentResult, ValidationOutput,
 )
 from resolveai.agents.gateway import Failure, SemanticFailure, TransportFailure
+from resolveai.agents.capabilities import EvidenceReferenceDenied
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION, request
+from resolveai.agents.references import (detail, reject, check_ids, observation_catalogue, article_catalogue,
+    constrain_schema, bind_reference_metadata)
 from resolveai.models.domain import Category, Priority, Severity, new_id, utc_now
 from resolveai.rag.models import RetrievalRequest
 from resolveai.security.redaction import redact
@@ -58,7 +61,7 @@ def compact_tools(tools):
              if tool.id == "clean_temporary_files" else "No parameters"} for tool in tools]
 
 
-def model_schema(schema, tools=(), target_id=None):
+def model_schema(schema, tools=(), target_id=None, *, observations=(), cited=(), category=None):
     """Narrow the advertised schema; authoritative Pydantic and policy checks still run."""
     result = schema.model_json_schema()
     definitions = result.get("$defs", {})
@@ -74,16 +77,22 @@ def model_schema(schema, tools=(), target_id=None):
         definitions["ObservationCitation"]["properties"]["value"] = {"anyOf": [
             {"type": kind} for kind in ("boolean", "integer", "number", "string", "null")]}
         definitions.pop("JsonValue", None)
+    constrain_schema(result, schema, observations, cited, tools, category)
     return result
 
 
-def validate_triage_output(output, target_id):
+def validate_triage_output(output, target_id, incident=None):
     if any(item != target_id for item in output.target_references):
         raise SemanticFailure("target_scope", "Use only the scoped target.")
-    if any(item.strip().casefold().replace(" ", "_") in ("category", "severity", "priority", "ticket_category", "ticket_severity", "ticket_priority")
-           for item in output.missing_information):
+    redundant = {"category", "severity", "priority", "ticket_category", "ticket_severity", "ticket_priority"}
+    if incident:
+        redundant.update(key for key in ("title", "description", "target_id") if incident.get(key))
+    indexes = [index for index, item in enumerate(output.missing_information)
+               if item.strip().casefold().replace(" ", "_") in redundant]
+    if indexes:
         raise SemanticFailure("classification_fields_are_outputs",
-            "Category, severity and priority are your classification outputs. List only missing incident facts; retain honest uncertainty.", retryable=True)
+            "Category, severity and priority are classification outputs. Title, description and target ID are supplied when present. List only genuinely missing facts needed for triage; retain honest uncertainty.", retryable=True,
+            details=[detail("missing_information", "triage_fact", "already_supplied_or_output", output.missing_information[index], "missing fact", index=index) for index in indexes])
 
 
 def metadata_arguments(parameters):
@@ -138,17 +147,22 @@ def validate_choices(choices, tools, target_id, *, retryable=True):
 
 
 def validate_diagnosis_output(output, trusted):
-    if diagnosis_error(output, trusted) != Failure.INVALID_OUTPUT:
-        return
     by_id = {item.result_id: item.observations for item in trusted}
-    if not output.evidence_ids or not set(output.evidence_ids) <= set(by_id):
-        raise SemanticFailure("diagnostic_references", "Use only supplied evidence IDs.")
+    check_ids(output.evidence_ids, by_id, "evidence_ids", "observation", "diagnostic_references")
     wrapped = False
-    for citation in output.support:
-        observed = by_id.get(citation.evidence_id, {})
-        if citation.evidence_id not in output.evidence_ids or citation.field not in observed:
-            raise SemanticFailure("exact_observation_citation", "Cite only supplied observation fields.")
+    seen = set()
+    for index, citation in enumerate(output.support):
+        if citation.evidence_id not in by_id:
+            reject("diagnostic_references", detail("support.evidence_id", "observation", "unknown", citation.evidence_id, "str", index=index, allowed=False))
+        observed = by_id[citation.evidence_id]
+        if citation.field not in observed:
+            reject("exact_observation_citation", detail("support.field", "observation_field", "unknown", citation.field, "str", index=index, allowed=False))
+        if citation.evidence_id not in output.evidence_ids:
+            reject("diagnostic_references", detail("support.evidence_id", "observation", "inconsistent", citation.evidence_id, "selected observation", index=index, allowed=True), retryable=True)
         actual = observed[citation.field]
+        if (citation.evidence_id, citation.field) in seen:
+            reject("exact_observation_citation", detail("support.field", "observation_field", "duplicated", citation.field, "unique field selection", index=index, allowed=True), retryable=True)
+        seen.add((citation.evidence_id, citation.field))
         if type(citation.value) is type(actual) and citation.value == actual:
             continue
         kinds = {bool: "boolean", int: "integer", float: "number", str: "string", type(None): "null"}
@@ -157,10 +171,10 @@ def validate_diagnosis_output(output, trusted):
                 and citation.value["value"] == actual):
             wrapped = True
         else:
-            raise SemanticFailure("exact_observation_citation", "Cite exact observed values and types.")
+            reject("exact_observation_citation", detail("support.value", "observation_value", "invalid_type" if type(citation.value) is not type(actual) else "inconsistent", citation.value, type(actual).__name__, index=index, allowed=True))
     if wrapped:
-        raise SemanticFailure("wrapped_observation_value", "Cite the scalar observation value directly, without a type/value wrapper.", retryable=True)
-    raise SemanticFailure("exact_observation_citation", "Cite exact observed values and types.")
+        raise SemanticFailure("wrapped_observation_value", "Cite the scalar observation value directly, without a type/value wrapper.", retryable=True,
+            details=[detail("support.value", "observation_value", "invalid_type", {}, "scalar", allowed=True)])
 
 
 def validate_resolution_output(draft, tools, target_id, category, observations, cited):
@@ -169,10 +183,19 @@ def validate_resolution_output(draft, tools, target_id, category, observations, 
     choice = draft.action
     if choice.tool_id not in {tool.id for tool in tools} or choice.target_id not in (None, target_id):
         raise SemanticFailure("tool_or_target_scope", "Use only an allowed remediation and scoped target.")
-    if (not draft.evidence_ids or not set(draft.evidence_ids) <= {item.result_id for item in observations}
-            or not draft.article_references or not {(item.article_id, item.version) for item in draft.article_references} <= cited
-            or set(draft.verification_tools) != set(required_diagnostics(choice.tool_id, category))):
-        raise SemanticFailure("resolution_references", "Use only supplied diagnostic, article and verification references.")
+    check_ids(draft.evidence_ids, {item.result_id for item in observations}, "evidence_ids", "observation", "resolution_references")
+    pairs = [(item.article_id, item.version) for item in draft.article_references]
+    for index, pair in enumerate(pairs):
+        if pair not in cited:
+            known = pair[0] in {name for name, _ in cited}
+            reject("resolution_references", detail("article_references.version" if known else "article_references.article_id",
+                "article_version" if known else "article", "inconsistent" if known else "unknown", pair[1] if known else pair[0], "int" if known else "str", index=index, allowed=False))
+    if not pairs or len(set(pairs)) != len(pairs):
+        reject("resolution_references", detail("article_references", "article", "absent" if not pairs else "duplicated", pairs, "nonempty unique list"), retryable=True)
+    required = set(required_diagnostics(choice.tool_id, category))
+    check_ids(draft.verification_tools, required, "verification_tools", "verification_tool", "resolution_references")
+    if set(draft.verification_tools) != required:
+        reject("resolution_references", detail("verification_tools", "verification_tool", "inconsistent", draft.verification_tools, "complete required list", allowed=True), retryable=True)
     validate_choices([choice], tools, target_id, retryable=draft.proposed_risk.value != "PROHIBITED")
 
 
@@ -244,15 +267,29 @@ class ReasoningAgent(AgentBase):
             raise ValueError("Agent and gateway must share the trusted budget")
         self.gateway = gateway
 
-    def generate(self, prompt, context, payload, schema, *, semantic=None, tools=()):
+    def generate(self, prompt, context, payload, schema, *, semantic=None, tools=(), observations=(), cited=()):
         response = self.gateway.generate(request(prompt, context, safe_data(payload)), schema,
-            semantic=semantic, wire_schema=model_schema(schema, tools, context.incident.target_id), security_check=suspicious,
-            preflight=lambda data: response_preflight(data, schema, tools, context.incident.target_id))
+            semantic=semantic, wire_schema=model_schema(schema, tools, context.incident.target_id, observations=observations, cited=cited, category=context.target_type), security_check=suspicious,
+            preflight=lambda data: response_preflight(data, schema, tools, context.incident.target_id),
+            bind_metadata=lambda data: bind_reference_metadata(data, schema, observations, cited, tools, context.target_type))
         if response.error:
             raise TransportFailure(response.error)
         if suspicious(json.dumps(response.output, ensure_ascii=False)):
             raise TransportFailure(Failure.SECURITY_CONCERN)
         return schema.model_validate(safe_data(response.output))
+
+
+def read_scoped_evidence(agent, context, identifiers):
+    try:
+        return agent.read_evidence(context, identifiers)
+    except EvidenceReferenceDenied as exc:
+        agent.logger.info(json.dumps({"timestamp": utc_now().isoformat(), "event_type": "evidence_reference_rejected",
+            "agent": agent.name, "ticket_id": context.incident.id, "correlation_id": context.correlation_id,
+            "details": exc.details}))
+        if agent.gateway.diagnostic and all(value.startswith("SYN-") for value in
+                (context.incident.id, context.workflow_id, context.correlation_id)):
+            agent.gateway.diagnostic.semantic(agent.name, ["persisted_reference_rejected"], details=exc.details)
+        raise
 
 
 class TriageAgent(ReasoningAgent):
@@ -263,7 +300,7 @@ class TriageAgent(ReasoningAgent):
         try:
             self.start(context)
             result = self.generate(TRIAGE, context, triage_payload(incident_data(context)), TriageOutput,
-                semantic=lambda output: validate_triage_output(output, context.incident.target_id))
+                semantic=lambda output: validate_triage_output(output, context.incident.target_id, incident_data(context)))
             if any(item != context.incident.target_id for item in result.target_references):
                 return self.fail(context, started, Failure.INVALID_OUTPUT)
             severity = min(int(result.severity.value[1]), int(context.incident.severity.value[1]) if context.incident.severity else 4,
@@ -341,7 +378,9 @@ def abnormal_field(field, value, observations=None):
 
 def diagnosis_error(interpretation, trusted):
     valid_ids = {item.result_id for item in trusted}
-    if not interpretation.evidence_ids or not set(interpretation.evidence_ids) <= valid_ids:
+    if (not interpretation.evidence_ids or not set(interpretation.evidence_ids) <= valid_ids
+            or len(set(interpretation.evidence_ids)) != len(interpretation.evidence_ids)
+            or len({(item.evidence_id, item.field) for item in interpretation.support}) != len(interpretation.support)):
         return Failure.INVALID_OUTPUT
     observations_by_id = {item.result_id: item.observations for item in trusted}
     for citation in interpretation.support:
@@ -399,9 +438,9 @@ class DiagnosticAgent(ReasoningAgent):
                     error = Failure.BUDGET_EXHAUSTED if item.error == "BUDGET_EXHAUSTED" else Failure.DIAGNOSTIC_FAILURE
                     return self.finish(context, started, DiagnosticOutput(observations=observations), error=error,
                         disposition=Disposition.ESCALATE, refs=[item.result_id])
-            trusted = self.read_evidence(context, [item.result_id for item in observations])
+            trusted = read_scoped_evidence(self, context, [item.result_id for item in observations])
             interpretation = self.generate(DIAGNOSIS, context, {"incident": incident_data(context),
-                "observations": [item.model_dump(mode="json") for item in trusted]}, Diagnosis,
+                "observations": [item.model_dump(mode="json") for item in trusted], "evidence_catalogue": observation_catalogue(trusted)}, Diagnosis, observations=trusted,
                 semantic=lambda output: validate_diagnosis_output(output, trusted))
             error = diagnosis_error(interpretation, trusted)
             if error == Failure.INVALID_OUTPUT:
@@ -431,15 +470,16 @@ class ResolutionAgent(ReasoningAgent):
             cited = check_knowledge(context, knowledge, self.budget)
             if not isinstance(diagnostic, DiagnosticAgentResult) or diagnostic.status != "OK" or not diagnostic.structured or not diagnostic.structured.diagnosis:
                 return self.fail(context, started, Failure.NO_ELIGIBLE_ACTION)
-            observations = self.read_evidence(context, [item.result_id for item in diagnostic.structured.observations])
+            observations = read_scoped_evidence(self, context, [item.result_id for item in diagnostic.structured.observations])
             if diagnosis_error(diagnostic.structured.diagnosis, observations) is not None:
                 return self.fail(context, started, Failure.INVALID_OUTPUT)
             tools = [tool for tool in self.registry.list_tools() if tool.mutating and context.target_type in tool.target_types]
             draft = self.generate(RESOLUTION, context, {"incident": incident_data(context), "knowledge": knowledge_data(knowledge),
                 "observations": [item.model_dump(mode="json") for item in observations],
+                "evidence_catalogue": observation_catalogue(observations), "article_catalogue": article_catalogue(cited),
                 "tools": compact_tools(tools),
                 "required_verification_tools": {tool.id: required_diagnostics(tool.id, context.target_type) for tool in tools}},
-                ResolutionDraft, tools=tools, semantic=lambda output: validate_resolution_output(output, tools,
+                ResolutionDraft, tools=tools, observations=observations, cited=cited, semantic=lambda output: validate_resolution_output(output, tools,
                     context.incident.target_id, context.target_type, observations, cited))
             if draft.action is None:
                 return self.fail(context, started, Failure.NO_ELIGIBLE_ACTION)

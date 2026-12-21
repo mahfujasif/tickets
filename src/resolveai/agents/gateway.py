@@ -42,9 +42,10 @@ class TransportFailure(RuntimeError):
 
 class SemanticFailure(TransportFailure):
     """A deterministic validation failure with application-authored feedback."""
-    def __init__(self, rule, feedback, *, retryable=False):
+    def __init__(self, rule, feedback, *, retryable=False, details=None):
         super().__init__(Failure.INVALID_OUTPUT, retryable, detail="semantic_validation")
         self.rule, self.feedback = rule, feedback
+        self.details = details or []
 
 
 class ExecutionBudget:
@@ -228,7 +229,7 @@ class LLMGateway:
         self.logger = logger or logging.getLogger("resolveai.operations")
         self.diagnostic = diagnostic
 
-    def generate(self, request: LLMRequest, schema: type[BaseModel], *, semantic=None, wire_schema=None, security_check=None, preflight=None) -> LLMResponse:
+    def generate(self, request: LLMRequest, schema: type[BaseModel], *, semantic=None, wire_schema=None, security_check=None, preflight=None, bind_metadata=None) -> LLMResponse:
         request = LLMRequest.model_validate(request.model_dump())
         started = perf_counter()
         diagnostic = self.diagnostic if all(value.startswith("SYN-") for value in
@@ -286,6 +287,8 @@ class LLMGateway:
                         raise TransportFailure(Failure.SECURITY_CONCERN)
                     if preflight:
                         preflight(parsed)
+                    if bind_metadata:
+                        parsed = bind_metadata(parsed)
                     detail = "schema_validation"
                     validated = schema.model_validate(parsed).model_dump(mode="json")
                     detail = "sanitized_schema_validation"
@@ -304,7 +307,7 @@ class LLMGateway:
                     error, retryable = exc.code, exc.transient
                     detail, feedback = exc.detail, exc.feedback
                     if diagnostic:
-                        diagnostic.semantic(request.template_id, [exc.rule], retryable=retryable)
+                        diagnostic.semantic(request.template_id, [exc.rule], retryable=retryable, details=exc.details)
                 except TransportFailure as exc:
                     output = None
                     error, retryable = exc.code, exc.transient

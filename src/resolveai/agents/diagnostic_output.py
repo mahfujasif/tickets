@@ -51,6 +51,7 @@ class SyntheticDiagnostics:
         self.event("attempt", template=template, attempts=attempts, stage=stage, error=error,
                    retry_eligible=retryable, retry_decision=reason)
 
-    def semantic(self, template, rules, *, retryable=False):
-        self.event("semantic", template=template, failed_rules=rules,
-                   retry_eligible=retryable, retry_decision="shared_gateway_retry" if retryable else "non_retryable_semantic_validation")
+    def semantic(self, template, rules, *, retryable=False, details=None):
+        self.event("semantic", template=template, failed_rules=rules, details=details or [],
+                   retry_eligible=retryable if rules else False,
+                   retry_decision=("success" if not rules else "shared_gateway_retry" if retryable else "non_retryable_semantic_validation"))

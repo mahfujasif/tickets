@@ -363,3 +363,64 @@ The optional timeout probe consumes remaining shared budget and is not required 
 Routine demonstration recommended resolution in four LLM requests. Missing information awaited information in one request; invalid output escalated in two; unsupported action escalated in four; budget exhaustion escalated in one; injection escalated in zero; failed verification escalated in four. Every demonstration used the simulated harness. All 308 baseline tests remain, plus 17 new regressions. Git diff against `bba3566` lists no data, original smoke script or frozen retrieval configuration/result changes. No live requests, installs, real operations, commits or pushes occurred. Held-out labels were not used for correction.
 
 **Updated quality gate: CONDITIONAL PASS for offline corrective implementation; live production semantic qualification remains unresolved.** Owner-reported elementary compatibility passed, but owner-reported production checks failed and the corrected path requires separately approved live retesting. Phase 06 is not started.
+
+## 21. Second owner live diagnostic follow-up — scoped reference selection (21 December 2026)
+
+Accepted offline baseline `5cc2d2e` contained 325 passing tests. The owner reported a second live diagnostic run with all five elementary compatibility probes passing and the following production results. No additional live requests were executed during this follow-up.
+
+| Production check | Owner-reported result | Attempts | Duration (ms) |
+|---|---|---:|---:|
+| Triage | FAIL | 1 | 6738 |
+| Diagnostic planning | PASS | 1 | 2029 |
+| Diagnostic interpretation | FAIL | 1 | 7037 |
+| Resolution proposal | FAIL | 1 | 9665 |
+| Invalid input safe failure | PASS | 0 | — |
+
+Owner reported overall exit code 1. Category `password_reset`, S3, P3 and non-contradictory status are now correct. Diagnostic planning used an empty parameter object; diagnostic interpretation returned scalar Boolean values; resolution returned an empty parameter object and referenced SYN-observation and KB-demo. These are owner-reported results only. The approved model, endpoint configuration and transport are unchanged.
+
+### Remaining failure analysis and confirmed defects
+
+- Triage `confidence_floor` establishes confidence below the existing 0.70 threshold. `complete_consistent_symptoms` is an OR check of contradictory, missing_information and empty symptoms. Because contradictory was reported false, missing_information or an empty symptoms list caused that rule; the earlier masked output does not establish which, or precisely what information the model requested. The synthetic incident explicitly states an expired-password message for one user with other users/services functioning, sufficient for a human to classify the category and limited impact. It does not establish identity, eligibility or remediation safety. The former prompt could encourage the model to request facts needed only in later diagnostic or approval stages. V3 distinguishes essential classification facts from optional timestamps/device details/history and later identity checks, and asks for honest confidence and empty missing lists only when no essential fact is missing. A diagnostic event now reports counts of symptoms, missing facts and clarification questions, contradiction and whether confidence is below threshold. In production, only exact already-supplied fields named as missing are eligible for a corrective attempt; genuine uncertainty or missing impact remains non-retryable. Confidence threshold and expected synthetic result are unchanged.
+- Diagnostic interpretation `diagnostic_references` in the previous gateway validator means `evidence_ids` was empty or not a subset of trusted stored result IDs. The smoke also checked the same single-observation selection. Thus the field is the top-level `evidence_ids` list; the precise absent/unknown value was not captured. The redundant requirement to reproduce separate evidence IDs and support IDs was a confirmed contract issue. The earlier prompt's illustrative identifier could also be copied by the model, which remains a hypothesis. The new contract presents a catalogue of actual evidence IDs and fields, removes the fictitious example ID, and narrows the wire schema IDs/fields to trusted choices. The model selects support evidence ID and field; omitted scalar value and top-level evidence ID summary are bound from those exact selections. Explicit supplied values or IDs still undergo exact type, reference and value validation, with no substitution of unknown or inconsistent selections.
+- Resolution `resolution_references` previously combined required nonempty diagnostic references, matching article ID/version pairs, and exact verification tool sets. The reported correct SYN-observation and KB-demo narrow the likely issue to an additional invalid reference, article version or verification tool set; without the original unmasked data the exact predicate cannot be asserted. The confirmed observability defect was a single undifferentiated reason for four constraints. The new validators report the specific field/index, reference type, reason and allowed-catalogue membership. The model still selects diagnostic and article IDs. The application binds an omitted article version only when the selected ID has exactly one trusted version, and binds omitted verification tools to the selected allowlisted action and target category. Explicit incorrect versions, unknown IDs, wrong verification tools or contradictory values are rejected. Existing exact policy/verification checks remain mandatory.
+- Successful smoke semantic checks were misleadingly labelled `non_retryable_semantic_validation` because the diagnostic reporter ignored an empty failed-rules list. Such events now report `success`. Safe diagnostic details contain field names, indexes, reference kind, reason (absent, unknown, duplicated, stale, inconsistent or invalid type), expected/actual type and a catalogue membership flag. Unknown identifiers and values are never included. Persisted evidence access errors distinguish unknown, scope mismatch, stale and failed observations. Production uses the existing persisted diagnostic reader to enforce ticket, target, correlation, version and freshness, and ExecutionBudget binds workflow ID. Durable restart binding remains Phase 06.
+
+### Corrective retry and safety
+
+`references.py` is shared by production reasoning and smoke/progressive checks. It constrains model-facing schemas, creates explicit catalogues and binds omitted derived metadata from authorised selections before the unchanged Pydantic contracts are validated. Explicit selections and values are not repaired or silently replaced. Normal omitted metadata is binding, not a retry. Empty, duplicated or inconsistent selections composed of known references may be eligible for one corrective retry; unknown references, wrong article versions, incorrect scalar types/values, prohibited tools, unrelated targets and injection remain non-retryable. The gateway still uses its single shared structural/transient/semantic retry loop and six-request budget. The previous successful diagnostic planning prompt, empty argument contract and target binding remain unchanged (V2). No confidence inflation, model replacement or execution policy changes were introduced.
+
+### Verification and live retest
+
+`tests/test_reference_binding.py` covers production selected-reference binding, smoke success reporting, per-field rejected reference details and redaction, incorrect article versions and types, unknown evidence and fields, invalid scalar types, correctable empty/duplicate selections, legitimate uncertainty, already-supplied clarification, cross-workflow/correlation rejection and stale evidence. All tests use offline mocks and isolated SQLite fixtures.
+
+After separate explicit approval, run:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.ollama_diagnostic --confirm-synthetic-live --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+For a focused production-only retest:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.live_smoke --confirm-synthetic-live --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+If remaining failures are legitimate uncertainty or incorrect selected references, the system must continue to fail closed. The owner-reported history establishes partial improvement but cannot confirm the new correction works live. No automatic model fallback or threshold change is authorised. Phase 06 remains pending explicit instruction.
+
+### Final offline results
+
+| Verification | Actual result |
+|---|---|
+| `-m pip check` | No broken requirements found |
+| `-m pytest tests/test_reference_binding.py -q --tb=short` | 17 passed in 1.05 seconds |
+| `-m pytest --collect-only -q` | 342 collected in 1.52 seconds |
+| `-m pytest -q --tb=short` | 342 passed in 38.33 seconds; zero failures, errors or skips |
+| `-m resolveai.agents.demo` | Seven expected scripted outcomes; results `.test-artifacts/phase05-demo-658e6b15-e782-4fb6-b25e-4514b529cbea/results.json` |
+
+Routine recommendation used four model requests; missing information awaited information after one; invalid output escalated after two; unsupported action escalated after four; budget exhaustion escalated after one; prompt injection escalated without model dispatch; failed verification escalated after four. All 325 baseline tests remain and 17 new regressions pass. Git comparison against `5cc2d2e` shows no changes to accepted data, original smoke scripts, or frozen retrieval configuration/results. No dependencies installed, no live requests, no real infrastructure operations, commits or pushes. No held-out labels were used for correction.
+
+**Quality gate: CONDITIONAL PASS for the offline corrective implementation; live production semantic qualification remains unresolved.** The reported live diagnostic planning pass is preserved as owner-reported evidence. The precise original rejected reference values were not captured and the corrected live path has not been exercised. Phase 06 is not started.

@@ -8,6 +8,7 @@ from resolveai.agents.gateway import ExecutionBudget, Failure, LLMGateway, LLMRe
 from resolveai.agents.individual import (diagnosis_error, suspicious, CONFIDENCE_FLOOR, compact_tools,
     model_schema, triage_payload, validate_triage_output, validate_choices, validate_diagnosis_output, validate_resolution_output, response_preflight)
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION
+from resolveai.agents.references import observation_catalogue, article_catalogue, bind_reference_metadata
 from resolveai.config.settings import load_settings
 from resolveai.models.domain import Category, KnowledgeArticle, Risk, utc_now
 from resolveai.rag.models import Evidence
@@ -49,12 +50,13 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
     remediations = [tool for tool in tools if tool.mutating]
     classified = {**incident, "category": category}
     checks = [
-        (TRIAGE, TriageOutput, triage_payload(incident), (), lambda output: validate_triage_output(output, "SYN-target")),
+        (TRIAGE, TriageOutput, triage_payload(incident), (), lambda output: validate_triage_output(output, "SYN-target", incident)),
         (DIAGNOSTIC_PLAN, DiagnosticPlan, {"incident": classified, "knowledge": knowledge, "tools": compact_tools(diagnostics)}, diagnostics,
             lambda output: validate_choices(output.tools, diagnostics, "SYN-target")),
-        (DIAGNOSIS, Diagnosis, {"incident": classified, "observations": observations}, (),
+        (DIAGNOSIS, Diagnosis, {"incident": classified, "observations": observations, "evidence_catalogue": observation_catalogue([observation])}, (),
             lambda output: validate_diagnosis_output(output, [observation])),
         (RESOLUTION, ResolutionDraft, {"incident": classified, "knowledge": knowledge, "observations": observations,
+            "evidence_catalogue": observation_catalogue([observation]), "article_catalogue": article_catalogue({("KB-demo", 1)}),
             "tools": compact_tools(remediations), "required_verification_tools": {tool.id: required_diagnostics(tool.id, category) for tool in remediations}}, remediations,
             lambda output: validate_resolution_output(output, remediations, "SYN-target", category, [observation], {("KB-demo", 1)})),
     ]
@@ -62,9 +64,12 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
     if diagnostic:
         diagnostic.event("configuration", retries=settings.llm_max_retries, request_budget=settings.max_llm_requests, timeout=settings.llm_timeout)
     for prompt, schema, payload, allowed_tools, semantic in checks:
+        trusted = [observation] if schema in (Diagnosis, ResolutionDraft) else []
+        cited = {("KB-demo", 1)} if schema == ResolutionDraft else set()
         result = gateway.generate(smoke_request(prompt, payload), schema, semantic=semantic,
-            wire_schema=model_schema(schema, allowed_tools, "SYN-target"), security_check=suspicious,
-            preflight=lambda data: response_preflight(data, schema, allowed_tools, "SYN-target"))
+            wire_schema=model_schema(schema, allowed_tools, "SYN-target", observations=trusted, cited=cited, category=category), security_check=suspicious,
+            preflight=lambda data: response_preflight(data, schema, allowed_tools, "SYN-target"),
+            bind_metadata=lambda data: bind_reference_metadata(data, schema, trusted, cited, allowed_tools, category))
         error = result.error
         if error is None:
             try:
@@ -113,6 +118,10 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                 error = Failure.INVALID_OUTPUT
                 rules = ["tool_parameters_or_schema"]
             if diagnostic:
+                if schema == TriageOutput and result.output is not None:
+                    diagnostic.event("triage_quality", below_confidence_floor=result.output["confidence"] < CONFIDENCE_FLOOR,
+                        symptom_count=len(result.output["symptoms"]), missing_count=len(result.output["missing_information"]),
+                        clarification_count=len(result.output["clarification_questions"]), contradictory=result.output["contradictory"])
                 diagnostic.semantic(prompt.id, rules)
         if diagnostic:
             diagnostic.event("stage_result", stage=prompt.id, passed=error is None, attempts=result.attempts,
