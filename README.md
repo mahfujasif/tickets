@@ -2,7 +2,7 @@
 
 Apexon Agentic AI Advance CP06 — IT / Ticket Auto-Resolution Agent.
 
-Phase 04 adds controlled diagnostic and remediation execution on synthetic SQLite infrastructure, an independent policy, single-use approvals, action ledger and trusted post-action verification to the accepted Phase 03 retrieval foundation.
+Phase 05 adds five independently callable agents and a shared structured-output LLM gateway to the accepted Phase 04 controlled tool and retrieval foundations.
 
 ## Local setup
 
@@ -29,7 +29,8 @@ src/resolveai/
   security/           redaction and deterministic tool policy
   rag/                knowledge repository, retrieval models, engine, service and evaluation
   tools/              contracts, registry, simulator, executor, verification, offline demo
-  agents/ workflows/  future phase packages
+  agents/             gateway, contracts, prompts, capabilities, five agents, audit and demonstrations
+  workflows/          future graph orchestration
 resolveai/            workspace import entry point
 data/tickets/         agent-visible incident inputs
 data/evaluation/      isolated target fixtures, labels, manifest
@@ -45,7 +46,7 @@ Generation creates 500 synthetic inputs, 350 development and 150 held-out, with 
 - The ServiceNow adapter has mocked HTTP verification only. The owner reported successful live PATCH tests separately. Verify actual permissions, scope, lifecycle, reference mappings and journal visibility during the approved live milestone.
 - Remote intent and readback reconciliation are persisted locally. GET-before-PATCH is a best-effort conflict check. Uncertain operations are retained for reconciliation or manual review; no automatic mutation replay or backend failover.
 - Resolution and closure require trusted action-linked verification once the Phase 04 tool schema is initialised. Earlier offline fixture databases retain the explicit fixture-only compatibility seam.
-- Full agents, workflow orchestration, LLM answer generation, approval user interface, checkpoint recovery and dashboard are future phases.
+- Individual agents and mocked structured model reasoning are available. Multi-agent workflow orchestration, approval UI, checkpoint recovery and dashboard are future phases.
 - Only synthetic data and simulated infrastructure are permitted. Live ServiceNow and Ollama tests require explicit approval and are excluded from the default suite.
 
 ## Knowledge retrieval
@@ -113,3 +114,37 @@ The tool component has its own additive schema version 1, preserving incident sc
 ```
 
 The demo reads selected development fixtures and creates independent SQLite databases beneath .test-artifacts. It prints diagnostic evidence, policy, approval, action, verification and audit references for five cases. See [the Phase 04 verification report](docs/PHASE_04_TOOL_VERIFICATION.md) for actual results, controls and limitations. The demonstration uses no LLM, remote API or real infrastructure and does not implement autonomous orchestration.
+
+## Individual agents and LLM gateway
+
+| Agent | Capability |
+|---|---|
+| Triage | Structured classification, urgency and missing-information recommendation; no tools or incident writes |
+| Knowledge | Deterministic frozen retrieval and source article citations; no LLM or tools |
+| Diagnostic | Model-selected bounded read-only diagnostics, persisted observation citations and probable cause |
+| Resolution | Typed proposal, exact evidence/citation checks and deterministic policy preview; cannot execute or approve |
+| Validation | Scoped executed-action lookup, fresh read-only diagnostics and independent verification; cannot close |
+
+Versioned prompts reside in agents/prompts.py. System instructions are separate from sanitised JSON user evidence. The gateway validates bounded structured output using Pydantic and a single shared retry allowance. No raw response or prompt is logged. The transport is replaceable; offline tests and the demo use ScriptedTransport. The optional Ollama transport uses installed ChatOllama, JSON schema format and streamed output with a 16 KB cap. Configuration uses existing OLLAMA_BASE_URL, OLLAMA_MODEL, LLM_TIMEOUT, LLM_MAX_RETRIES and LLM_TEMPERATURE (default 0). Endpoint credentials and settings stay local.
+
+Each trusted run shares ExecutionBudget. Limits are six model attempts (including retries), twenty agent visits and a continuous 120-second session deadline, with each request capped by remaining time and 45 seconds. Phase 04 persistent counters enforce twelve tool calls and two authorised remediation attempts. Full active-time pause/resume, combined graph accounting and checkpoint persistence remain Phase 06. Model confidence is uncalibrated, with 0.70 floor; trusted severity/priority floors and policy always prevail.
+
+```powershell
+.venv\Scripts\python.exe -m resolveai.agents.demo
+.venv\Scripts\python.exe -m pytest -q
+```
+
+The demonstration independently invokes five agents with scripted model responses. Its trusted harness explicitly applies demo classification and executes an eligible proposal using ToolExecutor, then requests validation. Results are stored under ignored .test-artifacts. No autonomous workflow or incident closure is demonstrated.
+
+### Live model qualification (pending separate approval)
+
+Only after explicit approval for configured Ollama access, use the synthetic-only smoke module with both opt-in controls:
+
+```powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.live_smoke --confirm-synthetic-live
+```
+
+An optional --timeout-probe runs a short timeout check within remaining request budget. This module is excluded from pytest and has not been executed in Phase 05. It checks configured model structured triage, diagnostic proposal and remediation proposal responses using invented synthetic evidence. Mocked transport results are not live Llama 3.2 reliability evidence. Future agents must continue to treat retrieved/model content as untrusted; local application role controls are not production authentication.
+
+See [Phase 05 verification](docs/PHASE_05_AGENT_VERIFICATION.md) for actual offline evidence and limitations.

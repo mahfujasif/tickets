@@ -151,6 +151,16 @@ class AuditEvent(Model):
     approval_status: Literal["pending", "approved", "rejected", "expired", "consumed"] | None = None
     policy_decision: Literal["ALLOW", "REQUIRE_APPROVAL", "DENY"] | None = None
     evidence_id: Identifier | None = None
+    workflow_id: Identifier | None = None
+    agent: Identifier | None = None
+    template_id: Identifier | None = None
+    template_version: int | None = None
+    model_id: str | None = None
+    disposition: str | None = None
+    llm_attempt: int | None = None
+    validation_status: str | None = None
+    evidence_references: list[Identifier] = Field(default_factory=list)
+    budget_consumption: dict[str, int | float] = Field(default_factory=dict)
     before_version: int | None = Field(default=None, ge=0)
     after_version: int | None = Field(default=None, ge=0)
 

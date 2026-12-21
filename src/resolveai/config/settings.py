@@ -14,6 +14,7 @@ class Settings(Model):
     ollama_base_url: str = ""
     ollama_model: str = "llama3.2"
     ollama_generate_endpoint: str = "/api/generate"
+    llm_temperature: float = Field(default=0.0, ge=0, le=1)
     llm_timeout: float = Field(default=45, gt=0, le=120)
     llm_max_retries: int = Field(default=1, ge=0, le=1)
     workflow_deadline: float = Field(default=120, gt=0, le=120)

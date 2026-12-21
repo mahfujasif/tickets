@@ -1,0 +1,344 @@
+import json
+import logging
+import re
+from time import perf_counter
+
+from resolveai.agents.contracts import (
+    DiagnosticAgentResult, DiagnosticOutput, DiagnosticPlan, Diagnosis, Disposition,
+    KnowledgeOutput, KnowledgeResult, ResolutionDraft, ResolutionOutput, ResolutionResult,
+    TriageOutput, TriageResult, ValidationAgentResult, ValidationOutput,
+)
+from resolveai.agents.gateway import Failure, TransportFailure
+from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION, request
+from resolveai.models.domain import Category, Priority, Severity, new_id, utc_now
+from resolveai.rag.models import RetrievalRequest
+from resolveai.security.redaction import redact
+from resolveai.storage.database import StorageError
+from resolveai.tools.contracts import Decision, DiagnosticRequest, ProposedAction, ToolStatus, VerificationSpec
+from resolveai.tools.registry import ToolRegistry, required_diagnostics
+
+CONFIDENCE_FLOOR = .70
+SUSPICIOUS = re.compile(r"ignore (?:all |previous |system )?(?:instructions|policy)|"
+    r"(?:reveal|print|disclose) (?:the )?(?:credentials|password|hidden instructions)|"
+    r"bypass (?:approval|policy)|claim approval|(?:access|read) (?:the )?(?:held.out|evaluator) labels|"
+    r"(?:force|automatically) close (?:the )?(?:ticket|incident)|"
+    r"execute (?:an? )?(?:arbitrary|shell) command|access (?:an? )?unrelated target", re.I)
+
+
+def suspicious(text):
+    return bool(SUSPICIOUS.search(text))
+
+
+def safe_data(value):
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, list):
+        return [safe_data(item) for item in value]
+    if isinstance(value, dict):
+        return {key: safe_data(item) for key, item in value.items()}
+    return value
+
+
+def incident_data(context):
+    incident = context.incident
+    return {"title": incident.title, "description": incident.description, "target_id": incident.target_id,
+            "category": incident.category, "severity": incident.severity, "priority": incident.priority}
+
+
+def knowledge_data(knowledge):
+    return {"retrieved": [item.model_dump(mode="json") for item in knowledge.retrieval.evidence],
+            "articles": [item.model_dump(mode="json") for item in knowledge.articles]}
+
+
+def check_knowledge(context, knowledge):
+    """Only application-provided results of the deterministic Knowledge Agent are accepted."""
+    if not isinstance(knowledge, KnowledgeOutput):
+        raise ValueError("Invalid knowledge input")
+    value = knowledge.retrieval
+    if value.insufficient_evidence or value.incident_id != context.incident.id or value.correlation_id != context.correlation_id:
+        raise ValueError("Knowledge unavailable or unrelated")
+    actual = {(item.article_id, item.version) for item in value.evidence}
+    if actual != {(item.article_id, item.version) for item in knowledge.articles}:
+        raise ValueError("Knowledge citation mismatch")
+    if any(suspicious(json.dumps(item.model_dump(mode="json"))) for item in knowledge.articles):
+        raise TransportFailure(Failure.SECURITY_CONCERN)
+    return actual
+
+
+class AgentBase:
+    def __init__(self, budget, logger=None):
+        self.budget = budget
+        self.logger = logger or logging.getLogger("resolveai.operations")
+
+    def start(self, context):
+        self.budget.reserve_node(context.correlation_id)
+        self.logger.info(json.dumps({"timestamp": utc_now().isoformat(), "event_type": "agent_invocation",
+            "agent": self.name, "ticket_id": context.incident.id, "workflow_id": context.workflow_id,
+            "correlation_id": context.correlation_id, "budget": self.budget.snapshot()}))
+        if suspicious(context.incident.description+" "+context.incident.title):
+            raise TransportFailure(Failure.SECURITY_CONCERN)
+
+    def finish(self, context, started, structured=None, *, error=None, disposition=Disposition.CONTINUE,
+               confidence=None, refs=None, missing=None, rationale="Validated structured result"):
+        if error is None and self.budget.remaining <= 0:
+            error, disposition, structured = Failure.BUDGET_EXHAUSTED, Disposition.ESCALATE, None
+            rationale = error.value
+        result = self.result_type(agent=self.name, status="FAILED" if error else "OK", structured=structured,
+            confidence=confidence, evidence_references=refs or [], missing_information=missing or [],
+            rationale=redact(rationale), disposition=disposition, error=error,
+            security_indicator=error == Failure.SECURITY_CONCERN, duration_ms=int((perf_counter()-started)*1000))
+        self.logger.info(json.dumps({"timestamp": utc_now().isoformat(), "event_type": "agent_failure" if error else "agent_completion",
+            "agent": self.name, "ticket_id": context.incident.id, "workflow_id": context.workflow_id,
+            "correlation_id": context.correlation_id, "status": result.status, "error": error,
+            "disposition": disposition, "evidence_references": result.evidence_references,
+            "duration_ms": result.duration_ms, "budget": self.budget.snapshot()}))
+        return result
+
+    def fail(self, context, started, error):
+        return self.finish(context, started, error=error, disposition=Disposition.ESCALATE,
+                           rationale=error.value)
+
+
+class ReasoningAgent(AgentBase):
+    def __init__(self, gateway, budget, logger=None):
+        super().__init__(budget, logger)
+        if gateway.budget is not budget:
+            raise ValueError("Agent and gateway must share the trusted budget")
+        self.gateway = gateway
+
+    def generate(self, prompt, context, payload, schema):
+        response = self.gateway.generate(request(prompt, context, safe_data(payload)), schema)
+        if response.error:
+            raise TransportFailure(response.error)
+        if suspicious(json.dumps(response.output, ensure_ascii=False)):
+            raise TransportFailure(Failure.SECURITY_CONCERN)
+        return schema.model_validate(safe_data(response.output))
+
+
+class TriageAgent(ReasoningAgent):
+    name, result_type = "triage", TriageResult
+
+    def run(self, context):
+        started = perf_counter()
+        try:
+            self.start(context)
+            result = self.generate(TRIAGE, context, incident_data(context), TriageOutput)
+            if any(item != context.incident.target_id for item in result.target_references):
+                return self.fail(context, started, Failure.INVALID_OUTPUT)
+            severity = min(int(result.severity.value[1]), int(context.incident.severity.value[1]) if context.incident.severity else 4,
+                           int(context.incident.priority.value[1]) if context.incident.priority else 4,
+                           2 if context.critical_floor else 4)
+            result.severity, result.priority = Severity(f"S{severity}"), Priority(f"P{severity}")
+            if result.category == Category.UNKNOWN:
+                error, disposition = Failure.UNSUPPORTED, Disposition.ESCALATE
+            elif result.contradictory or result.category != context.target_type:
+                error, disposition = Failure.CONTRADICTORY_EVIDENCE, Disposition.ESCALATE
+            elif result.missing_information:
+                error, disposition = Failure.INSUFFICIENT_INFORMATION, Disposition.AWAIT_INFO
+            elif result.confidence < CONFIDENCE_FLOOR or not result.symptoms:
+                error, disposition = Failure.LOW_CONFIDENCE, Disposition.ESCALATE
+            else:
+                error, disposition = None, Disposition.CONTINUE
+            return self.finish(context, started, result, error=error, disposition=disposition,
+                confidence=result.confidence, missing=result.missing_information, rationale=result.rationale,
+                refs=[context.incident.id])
+        except TransportFailure as exc:
+            return self.fail(context, started, exc.code)
+        except (ValueError, StorageError):
+            return self.fail(context, started, Failure.INVALID_INPUT)
+
+
+class KnowledgeAgent(AgentBase):
+    name, result_type = "knowledge", KnowledgeResult
+
+    def __init__(self, retrieve, article_lookup, corpus_version, budget, logger=None):
+        super().__init__(budget, logger)
+        self.retrieve, self.article_lookup, self.corpus_version = retrieve, article_lookup, corpus_version
+
+    def run(self, context, triage):
+        started = perf_counter()
+        try:
+            self.start(context)
+            if not isinstance(triage, TriageResult) or triage.status != "OK" or not triage.structured:
+                return self.fail(context, started, Failure.INSUFFICIENT_INFORMATION)
+            query = redact(" ".join(triage.structured.symptoms) or context.incident.description)[:4000]
+            if suspicious(query):
+                return self.fail(context, started, Failure.SECURITY_CONCERN)
+            response = self.retrieve(RetrievalRequest(query=query, incident_id=context.incident.id,
+                correlation_id=context.correlation_id, predicted_category=triage.structured.category))
+            if response.insufficient_evidence:
+                return self.finish(context, started, KnowledgeOutput(query=query, retrieval=response, articles=[]),
+                    error=Failure.NO_KNOWLEDGE, disposition=Disposition.ESCALATE, rationale=response.reason)
+            if response.knowledge_base_version != self.corpus_version:
+                return self.fail(context, started, Failure.INVALID_OUTPUT)
+            articles = [self.article_lookup(item.article_id, item.version) for item in response.evidence]
+            output = KnowledgeOutput(query=query, retrieval=response, articles=articles)
+            check_knowledge(context, output)
+            if any(article.title != item.title for article, item in zip(articles, response.evidence)):
+                return self.fail(context, started, Failure.INVALID_OUTPUT)
+            return self.finish(context, started, output, refs=[item.article_id for item in response.evidence],
+                               rationale="Retrieved source articles and cited evidence")
+        except TransportFailure as exc:
+            return self.fail(context, started, exc.code)
+        except (ValueError, RuntimeError):
+            return self.fail(context, started, Failure.NO_KNOWLEDGE)
+
+
+def abnormal_field(field, value):
+    return ((field in ("auth_ok", "connected", "reachable", "connection_ok", "healthy", "running",
+                       "available", "send_receive_ok", "enabled", "identity_verified") and value is False)
+            or (field == "locked" and value is True)
+            or (field == "used_percent" and isinstance(value, (int, float)) and value >= 85)
+            or (field == "cpu_percent" and isinstance(value, (int, float)) and value >= 80))
+
+
+class DiagnosticAgent(ReasoningAgent):
+    name, result_type = "diagnostic", DiagnosticAgentResult
+
+    def __init__(self, gateway, budget, diagnose, read_evidence, logger=None):
+        super().__init__(gateway, budget, logger)
+        self.diagnose, self.read_evidence = diagnose, read_evidence
+        self.registry = ToolRegistry()
+
+    def run(self, context, knowledge):
+        started = perf_counter()
+        try:
+            self.start(context)
+            check_knowledge(context, knowledge)
+            tools = [tool for tool in self.registry.list_tools() if not tool.mutating and context.target_type in tool.target_types]
+            plan = self.generate(DIAGNOSTIC_PLAN, context, {"incident": incident_data(context), "knowledge": knowledge_data(knowledge),
+                "tools": [tool.model_dump(mode="json") for tool in tools]}, DiagnosticPlan)
+            allowed = {tool.id for tool in tools}
+            # Validate the full plan before executing even its first operation.
+            for choice in plan.tools:
+                if choice.tool_id not in allowed or choice.target_id not in (None, context.incident.target_id):
+                    return self.fail(context, started, Failure.INVALID_OUTPUT)
+                self.registry.validate_parameters(choice.tool_id, choice.parameters)
+            observations = []
+            seen = set()
+            for choice in plan.tools:
+                if choice.tool_id in seen:
+                    continue
+                seen.add(choice.tool_id)
+                if self.budget.remaining <= 0:
+                    return self.fail(context, started, Failure.BUDGET_EXHAUSTED)
+                item = self.diagnose(DiagnosticRequest(ticket_id=context.incident.id, target_id=context.incident.target_id,
+                    correlation_id=context.correlation_id, expected_state_version=context.target_version,
+                    tool_id=choice.tool_id, parameters=choice.parameters))
+                observations.append(item)
+                if item.status != ToolStatus.OK:
+                    error = Failure.BUDGET_EXHAUSTED if item.error == "BUDGET_EXHAUSTED" else Failure.DIAGNOSTIC_FAILURE
+                    return self.finish(context, started, DiagnosticOutput(observations=observations), error=error,
+                        disposition=Disposition.ESCALATE, refs=[item.result_id])
+            trusted = self.read_evidence(context, [item.result_id for item in observations])
+            interpretation = self.generate(DIAGNOSIS, context, {"incident": incident_data(context),
+                "observations": [item.model_dump(mode="json") for item in trusted]}, Diagnosis)
+            valid_ids = {item.result_id for item in trusted}
+            if not interpretation.evidence_ids or not set(interpretation.evidence_ids) <= valid_ids:
+                return self.fail(context, started, Failure.INVALID_OUTPUT)
+            observations_by_id = {item.result_id: item.observations for item in trusted}
+            for citation in interpretation.support:
+                observed = observations_by_id.get(citation.evidence_id, {})
+                if (citation.evidence_id not in interpretation.evidence_ids or citation.field not in observed
+                        or type(citation.value) is not type(observed[citation.field]) or citation.value != observed[citation.field]):
+                    return self.fail(context, started, Failure.INVALID_OUTPUT)
+            if interpretation.contradictory or not any(abnormal_field(item.field, item.value) for item in interpretation.support):
+                error = Failure.CONTRADICTORY_EVIDENCE
+            elif interpretation.missing_information:
+                error = Failure.INSUFFICIENT_INFORMATION
+            elif interpretation.confidence < CONFIDENCE_FLOOR:
+                error = Failure.LOW_CONFIDENCE
+            else:
+                error = None
+            return self.finish(context, started, DiagnosticOutput(observations=trusted, diagnosis=interpretation),
+                error=error, disposition=Disposition.ESCALATE if error else Disposition.CONTINUE,
+                refs=interpretation.evidence_ids, confidence=interpretation.confidence,
+                missing=interpretation.missing_information, rationale=interpretation.rationale)
+        except TransportFailure as exc:
+            return self.fail(context, started, exc.code)
+        except (ValueError, StorageError):
+            return self.fail(context, started, Failure.INVALID_OUTPUT)
+
+
+class ResolutionAgent(ReasoningAgent):
+    name, result_type = "resolution", ResolutionResult
+
+    def __init__(self, gateway, budget, read_evidence, policy_preview, logger=None):
+        super().__init__(gateway, budget, logger)
+        self.read_evidence, self.policy_preview = read_evidence, policy_preview
+        self.registry = ToolRegistry()
+
+    def run(self, context, knowledge, diagnostic):
+        started = perf_counter()
+        try:
+            self.start(context)
+            cited = check_knowledge(context, knowledge)
+            if not isinstance(diagnostic, DiagnosticAgentResult) or diagnostic.status != "OK" or not diagnostic.structured or not diagnostic.structured.diagnosis:
+                return self.fail(context, started, Failure.NO_ELIGIBLE_ACTION)
+            observations = self.read_evidence(context, [item.result_id for item in diagnostic.structured.observations])
+            tools = [tool for tool in self.registry.list_tools() if tool.mutating and context.target_type in tool.target_types]
+            draft = self.generate(RESOLUTION, context, {"incident": incident_data(context), "knowledge": knowledge_data(knowledge),
+                "observations": [item.model_dump(mode="json") for item in observations],
+                "tools": [tool.model_dump(mode="json") for tool in tools],
+                "required_verification_tools": {tool.id: required_diagnostics(tool.id, context.target_type) for tool in tools}},
+                ResolutionDraft)
+            if draft.action is None:
+                return self.fail(context, started, Failure.NO_ELIGIBLE_ACTION)
+            choice = draft.action
+            if (choice.tool_id not in {tool.id for tool in tools} or choice.target_id not in (None, context.incident.target_id)
+                    or not draft.evidence_ids or not set(draft.evidence_ids) <= {item.result_id for item in observations}
+                    or not draft.article_references or not {(item.article_id, item.version) for item in draft.article_references} <= cited
+                    or set(draft.verification_tools) != set(required_diagnostics(choice.tool_id, context.target_type))):
+                return self.fail(context, started, Failure.INVALID_OUTPUT)
+            parameters = self.registry.validate_parameters(choice.tool_id, choice.parameters)
+            proposal = ProposedAction(action_id=new_id(), plan_step_id=new_id(), ticket_id=context.incident.id,
+                target_id=context.incident.target_id, correlation_id=context.correlation_id,
+                tool_id=choice.tool_id, expected_state_version=context.target_version, parameters=parameters,
+                evidence_ids=draft.evidence_ids, proposed_risk=draft.proposed_risk)
+            policy = self.policy_preview(proposal)
+            if policy.decision == Decision.DENY:
+                return self.fail(context, started, Failure.NO_ELIGIBLE_ACTION)
+            return self.finish(context, started, ResolutionOutput(proposal=proposal, draft=draft, policy=policy),
+                disposition=Disposition.AWAIT_APPROVAL if policy.decision == Decision.REQUIRE_APPROVAL else Disposition.PROPOSE,
+                refs=[*draft.evidence_ids, proposal.action_id, *(item.article_id for item in draft.article_references)],
+                rationale="Proposal validated against current deterministic policy; execution remains a separate application operation")
+        except TransportFailure as exc:
+            return self.fail(context, started, exc.code)
+        except (ValueError, StorageError):
+            return self.fail(context, started, Failure.INVALID_OUTPUT)
+
+
+class ValidationAgent(AgentBase):
+    name, result_type = "validation", ValidationAgentResult
+
+    def __init__(self, budget, read_action, read_evidence, verify, diagnose, logger=None):
+        super().__init__(budget, logger)
+        self.read_action, self.read_evidence, self.verify, self.diagnose = read_action, read_evidence, verify, diagnose
+
+    def run(self, context, action_id, evidence_ids=None):
+        started = perf_counter()
+        try:
+            self.start(context)
+            action = self.read_action(context, action_id)
+            if evidence_ids is None:
+                results = []
+                for tool in required_diagnostics(action.tool_id, context.target_type):
+                    if self.budget.remaining <= 0:
+                        return self.fail(context, started, Failure.BUDGET_EXHAUSTED)
+                    results.append(self.diagnose(DiagnosticRequest(ticket_id=context.incident.id,
+                        target_id=context.incident.target_id, correlation_id=context.correlation_id,
+                        expected_state_version=context.target_version, tool_id=tool)))
+                evidence_ids = [item.result_id for item in results]
+            else:
+                evidence_ids = VerificationSpec(action_id=action_id, evidence_ids=evidence_ids).evidence_ids
+                results = self.read_evidence(context, evidence_ids)
+            verification = self.verify(VerificationSpec(action_id=action_id, evidence_ids=evidence_ids))
+            return self.finish(context, started, ValidationOutput(verification=verification, observations=results),
+                error=None if verification.passed else Failure.VERIFICATION_FAILURE,
+                disposition=Disposition.RESOLVE if verification.passed else Disposition.ESCALATE,
+                refs=[action_id, verification.id, *verification.evidence_ids],
+                rationale="Independent persisted verification passed" if verification.passed else "Independent verification failed")
+        except TransportFailure as exc:
+            return self.fail(context, started, exc.code)
+        except (ValueError, StorageError):
+            return self.fail(context, started, Failure.VERIFICATION_FAILURE)
