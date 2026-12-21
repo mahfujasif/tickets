@@ -2,7 +2,7 @@
 
 Apexon Agentic AI Advance CP06 — IT / Ticket Auto-Resolution Agent.
 
-Phase 03 adds a local knowledge repository, deterministic TF-IDF retrieval and development-only retrieval evaluation to the accepted Phase 02 foundations. Infrastructure diagnosis and remediation will operate on simulated state in later phases.
+Phase 04 adds controlled diagnostic and remediation execution on synthetic SQLite infrastructure, an independent policy, single-use approvals, action ledger and trusted post-action verification to the accepted Phase 03 retrieval foundation.
 
 ## Local setup
 
@@ -26,9 +26,10 @@ src/resolveai/
   storage/            SQLite schema and transaction handling
   integrations/       SQLite and ServiceNow adapters
   services/           incident contracts, factory, dataset and logging
-  security/           redaction
+  security/           redaction and deterministic tool policy
   rag/                knowledge repository, retrieval models, engine, service and evaluation
-  agents/ workflows/ tools/   future phase packages
+  tools/              contracts, registry, simulator, executor, verification, offline demo
+  agents/ workflows/  future phase packages
 resolveai/            workspace import entry point
 data/tickets/         agent-visible incident inputs
 data/evaluation/      isolated target fixtures, labels, manifest
@@ -43,8 +44,8 @@ Generation creates 500 synthetic inputs, 350 development and 150 held-out, with 
 
 - The ServiceNow adapter has mocked HTTP verification only. The owner reported successful live PATCH tests separately. Verify actual permissions, scope, lifecycle, reference mappings and journal visibility during the approved live milestone.
 - Remote intent and readback reconciliation are persisted locally. GET-before-PATCH is a best-effort conflict check. Uncertain operations are retained for reconciliation or manual review; no automatic mutation replay or backend failover.
-- Resolution and closure fail closed by default until the trusted verification provider is implemented. Controlled offline tests use persisted evidence fixtures.
-- Full agents, workflow orchestration, LLM answer generation, simulated tool execution, approvals, checkpoint recovery and dashboard are future phases.
+- Resolution and closure require trusted action-linked verification once the Phase 04 tool schema is initialised. Earlier offline fixture databases retain the explicit fixture-only compatibility seam.
+- Full agents, workflow orchestration, LLM answer generation, approval user interface, checkpoint recovery and dashboard are future phases.
 - Only synthetic data and simulated infrastructure are permitted. Live ServiceNow and Ollama tests require explicit approval and are excluded from the default suite.
 
 ## Knowledge retrieval
@@ -69,3 +70,46 @@ The requested limit can reduce the configured maximum. Global retrieval is used 
 The VPN example returns ranked evidence led by KB-tunnel-down version 2. A query such as "zzyzx quux" returns insufficient evidence with reason unknown_vocabulary and an empty evidence list. The CLI writes safe structured retrieval metadata to the configured rotating operational log, omitting query and article contents.
 
 The evaluation command reads only development incident and label files plus the shared knowledge corpus, compares a small fixed configuration grid, and writes [results](docs/phase_03_retrieval_results.json) and [frozen configuration](docs/phase_03_retrieval_config.json). See [the retrieval evaluation report](docs/PHASE_03_RETRIEVAL_EVALUATION.md) for definitions, results and limitations. The accepted data must not be regenerated for this phase. Lexical retrieval is sensitive to shared wording; the synthetic development descriptions often reproduce article titles, and secondary relevant article recall is lower than primary hit rate. Later agents must treat all retrieved text as untrusted evidence.
+
+## Controlled tool execution
+
+The Phase 04 catalogue contains nine read-only diagnostic tools and seven controlled simulated remediation tools. All use the existing SQLite target state. ToolRegistry provides static descriptions, supported target categories, risk and parameter/observation schemas. ToolExecutor dispatches diagnostics and executes typed proposals only after current deterministic policy authorisation. SimulatorAdmin is a trusted setup/reset interface, separate from agent-facing tools.
+
+| Diagnostic | Observable evidence |
+|---|---|
+| check_account_status | Eligibility, lockout, identity and authentication |
+| check_vpn_status | Tunnel state and failure reason |
+| check_network_connectivity | Reachability and synthetic latency |
+| check_database_connectivity | Database availability and connection |
+| inspect_connection_pool | Active connections, capacity and health |
+| check_application_health | Running, healthy and critical flags |
+| check_disk_utilisation | Percentage, eligible bytes and capacity |
+| check_email_service_status | Availability and send/receive |
+| check_cpu_utilisation | CPU percentage and service-cause signal |
+
+| Remediation | Simulated effect |
+|---|---|
+| initiate_password_reset | Request and successfully complete eligible reset |
+| unlock_eligible_account | Unlock eligible verified account |
+| restore_vpn_connection | Restore the eligible tunnel |
+| reset_database_pool | Reset pool active count to zero and restore health/connectivity |
+| restart_application_service | Restore service health; reduce CPU only for trusted service-caused saturation |
+| clean_temporary_files | Bounded positive max_bytes, no greater than 1 GB or eligible simulated temporary bytes |
+| restore_email_service | Restore service and send/receive |
+
+All requests include ticket, target, run, tool and expected target version. Mutations additionally include action/step identifiers, plan version and trusted diagnostic result references. Policy computes ALLOW, REQUIRE_APPROVAL or DENY independently of proposed risk. It checks category, ownership, incident status, severity, eligibility, evidence and persisted budgets. Critical/shared or S1/S2/P1/P2 cases require independent approval. Privileged or suspicious account mutations are prohibited.
+
+The approval service binds the action digest, parameters, target version, requester, run and expiry. A distinct simulated approver decides; expiry, rejection and consumption prevent reuse. SQLite commits an authorised target mutation, action ledger result, approval consumption and durable audit together. Duplicate actions return the previous outcome and do not repeat the mutation. The application role strings are trusted local simulation inputs and provide no production authentication.
+
+VerificationService consumes fresh, persisted diagnostics from after a successful action and validates the target version and deterministic predicates. Disk must be below 85 percent and CPU below 80 percent where applicable. Failed or stale evidence blocks incident resolution. Individual remediation tools never close a ticket.
+
+The tool component has its own additive schema version 1, preserving incident schema version 2. Persistent runs enforce at most 12 tool attempts and two authorised remediation attempts by default, and charge cumulative tool processing against 120 seconds. Full active workflow accounting across reasoning, approval interrupts and recovery belongs to Phase 06. No caller-supplied counter resets a run.
+
+### Offline demonstration and tests
+
+```powershell
+.venv\Scripts\python.exe -m resolveai.tools.demo
+.venv\Scripts\python.exe -m pytest -q
+```
+
+The demo reads selected development fixtures and creates independent SQLite databases beneath .test-artifacts. It prints diagnostic evidence, policy, approval, action, verification and audit references for five cases. See [the Phase 04 verification report](docs/PHASE_04_TOOL_VERIFICATION.md) for actual results, controls and limitations. The demonstration uses no LLM, remote API or real infrastructure and does not implement autonomous orchestration.

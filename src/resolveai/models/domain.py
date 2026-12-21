@@ -141,6 +141,18 @@ class AuditEvent(Model):
     timestamp: datetime = Field(default_factory=utc_now)
     error: str | None = None
     duration_ms: int | None = Field(default=None, ge=0)
+    action_id: Identifier | None = None
+    invocation_id: Identifier | None = None
+    tool_name: Identifier | None = None
+    target_id: Identifier | None = None
+    actor: Identifier | None = None
+    risk: Risk | None = None
+    approval_id: Identifier | None = None
+    approval_status: Literal["pending", "approved", "rejected", "expired", "consumed"] | None = None
+    policy_decision: Literal["ALLOW", "REQUIRE_APPROVAL", "DENY"] | None = None
+    evidence_id: Identifier | None = None
+    before_version: int | None = Field(default=None, ge=0)
+    after_version: int | None = Field(default=None, ge=0)
 
 
 class TargetState(Model):

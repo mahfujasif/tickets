@@ -4,7 +4,7 @@
 
 - ResolveAI, Apexon Agentic AI Advance CoP, CP06: IT / Ticket Auto-Resolution Agent. Official objective is to analyse IT tickets and recommend or execute resolution steps. Required technologies are ServiceNow API, LLM, RAG and Logging System.
 - Read [REQUIREMENTS.md](REQUIREMENTS.md), [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) before implementing changes. These document the proposed design, safety controls and assessment assumptions.
-- Implement only the currently requested phase. Phase 00 smoke checks were reported successful and Phase 01 including the ServiceNow amendment was accepted. Phase 02 was conditionally accepted at commit 150cffa. Phase 03 is authorised. Wait for explicit instruction before beginning Phase 04 or any later phase.
+- Implement only the currently requested phase. Phase 00 smoke checks were reported successful and Phase 01 including the ServiceNow amendment was accepted. Phase 02 was conditionally accepted at commit 150cffa. Phase 03 was accepted at c496110. Phase 04 is authorised. Wait for explicit instruction before beginning Phase 05 or any later phase.
 - Do not silently change approved requirements, policy, evaluation targets or architectural decisions. Document proposed changes and obtain clarification when they affect scope or assessment.
 
 ## Environment and development constraints
@@ -32,6 +32,7 @@
 - Test negative paths, policy denials, approval binding, retry limits, injection, duplicate execution and verification failures as applicable. Report actual commands, outcomes and errors; distinguish proposed targets from measured results.
 - Review phase acceptance criteria and deliverables before ending work. Run offline tests with `.venv\Scripts\python.exe -m pytest` from the workspace root. Tests use mocked HTTP and isolated workspace databases; generated scratch files remain in .test-artifacts.
 - Retrieval calibration uses only the original development ticket descriptions and development relevance labels. Keep the accepted held-out dataset untouched until Phase 08. Retrieved text is untrusted advisory evidence; its score cannot grant authority or prove diagnosis.
+- Use ToolExecutor for diagnostic and mutation dispatch. SimulatorAdmin, approval decisions and run creation are trusted application/test interfaces; do not expose them to future agent tool binding. Use VerificationService persisted action-linked evidence for lifecycle resolution and closure.
 
 Run the smoke checks from the workspace root.
 

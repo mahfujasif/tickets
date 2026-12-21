@@ -197,6 +197,13 @@ class SQLiteIncidentAdapter:
             return incident
 
     def verify(self, connection, incident, verification_id):
+        # Phase 04 trusted action evidence is available to normal adapters.
+        # The explicit verification_enabled flag retains the earlier controlled
+        # fixture contract for existing offline tests only.
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE name='trusted_verifications'").fetchone():
+            from resolveai.tools.verification import verify_resolution
+            verify_resolution(connection, incident, verification_id)
+            return
         if not self.verification_enabled:
             raise Denied("Trusted verification service is unavailable")
         row = connection.execute("SELECT payload FROM verification_evidence WHERE id=?", (verification_id,)).fetchone()

@@ -53,6 +53,40 @@ CREATE TABLE IF NOT EXISTS remote_updates (
 CREATE INDEX IF NOT EXISTS remote_pending ON remote_updates(ticket_id,status);
 """
 
+TOOL_SCHEMA = """
+CREATE TABLE IF NOT EXISTS tool_schema_version(version INTEGER PRIMARY KEY CHECK(version=1));
+CREATE TABLE IF NOT EXISTS simulation_controls(
+    target_id TEXT PRIMARY KEY REFERENCES simulated_targets(id), payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tool_runs(
+    correlation_id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL REFERENCES incidents(id),
+    actor TEXT NOT NULL, started_at TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0,
+    rounds INTEGER NOT NULL DEFAULT 0, max_calls INTEGER NOT NULL, max_rounds INTEGER NOT NULL,
+    deadline_seconds REAL NOT NULL, active_ms REAL NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_tool_run_per_ticket ON tool_runs(ticket_id);
+CREATE TABLE IF NOT EXISTS diagnostic_results(
+    id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL REFERENCES incidents(id),
+    target_id TEXT NOT NULL REFERENCES simulated_targets(id), correlation_id TEXT NOT NULL REFERENCES tool_runs(correlation_id),
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS approvals(
+    id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL REFERENCES incidents(id),
+    action_id TEXT NOT NULL, digest TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS action_ledger(
+    id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL REFERENCES incidents(id),
+    target_id TEXT NOT NULL REFERENCES simulated_targets(id), correlation_id TEXT NOT NULL REFERENCES tool_runs(correlation_id),
+    digest TEXT NOT NULL, step_key TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL,
+    UNIQUE(correlation_id,step_key)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS action_run_step ON action_ledger(correlation_id, digest);
+CREATE TABLE IF NOT EXISTS trusted_verifications(
+    id TEXT PRIMARY KEY REFERENCES verification_evidence(id),
+    action_id TEXT NOT NULL REFERENCES action_ledger(id), payload TEXT NOT NULL
+);
+"""
+
 
 class Database:
     def __init__(self, path: Path):
@@ -108,3 +142,12 @@ class Database:
             if version < 2:
                 connection.execute("ALTER TABLE incidents ADD COLUMN request_digest TEXT")
                 connection.execute("PRAGMA user_version=2")
+
+    def initialize_tools(self):
+        """Additive component migration preserves the accepted incident schema version."""
+        self.initialize()
+        with self.transaction() as connection:
+            for statement in TOOL_SCHEMA.split(";"):
+                if statement.strip():
+                    connection.execute(statement)
+            connection.execute("INSERT OR IGNORE INTO tool_schema_version VALUES(1)")
