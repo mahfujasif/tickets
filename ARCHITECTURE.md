@@ -471,3 +471,33 @@ The Resolution Agent recomputes evidence assessment and concerns from the origin
 Diagnostic plan qualification reports last parsed candidate or validated final plan catalogue membership, target association and parameter-contract status separately from full plan-contract and complete fixture/mode acceptance. The previously reported tool_selection_valid meant the scoped gateway accepted the plan, not that the isolated fixture-specific plan expectation passed. Identical read-only requests with empty parameters and the same trusted target retain existing canonical semantics: every choice is validated before deduplicating by tool ID; duplicate count is recorded. Unknown/prohibited/cross-target or parameter-invalid selections are rejected. In sequential mode applicable extra network observations are permitted only from predefined synthetic fixture evidence; requisite diagnostic tools cannot be replaced by the harness.
 
 No Phase 06 orchestration, model change, dependency change, frozen retrieval or dataset alteration is introduced.
+
+## Implemented Phase 06 orchestration
+
+The compiled `StateGraph` routes the serialized `WorkflowState` through deterministic node transitions. Each entry and completion is checkpointed using SQLite optimistic versions. Process-owned locks use Windows byte-range locking or POSIX flock; the lock is released on process exit. Suspension persists approval or clarification state and pauses active time. Reconstructing the service loads the checkpoint, reconciles remote intents, and checks the action ledger before execution. Interrupted agent computation is conservatively escalated. Local lifecycle changes and remote adapter writes are separate from the checkpoint transaction; reconciliation and version checks guard recovery across that boundary.
+
+```mermaid
+flowchart TD
+    Start --> Initialise --> Triage
+    Triage -->|valid| Classify --> Knowledge --> Diagnostic --> Resolution --> Policy
+    Triage -->|missing info| Clarify --> WaitInfo[Awaiting information]
+    WaitInfo -->|submission| ApplyInfo --> ResumeInfo --> Triage
+    Policy -->|allow| Execute --> Verify
+    Policy -->|approval needed| Approval --> WaitApproval[Awaiting approval]
+    WaitApproval -->|approved| Policy
+    Policy -->|approved and revalidated| ResumeApproval --> Execute
+    Verify -->|trusted evidence| Resolve --> Close --> End
+    Triage -->|failure| Escalate --> End
+    Knowledge -->|failure| Escalate
+    Diagnostic -->|failure| Escalate
+    Resolution -->|failure| Escalate
+    Policy -->|denied| Escalate
+    Execute -->|failure| Escalate
+    Verify -->|failure| Escalate
+    WaitApproval -->|rejected or expired| Escalate
+    WaitInfo -->|expired| Escalate
+    Execute -. interrupted .-> Recovery
+    Recovery -->|reconciled| Execute
+```
+
+The state holds the scoped incident and target identities and versions, agent results, knowledge fingerprints, diagnosis evidence and downstream requirements, exact proposed action, policy, approval, action result, verification, checkpoint version, timestamps, questions and failure outcome. The durable budget is maintained separately in the same workflow record; tool calls and remediation rounds come from the trusted tool-run ledger. A workflow can spend up to six model calls, twelve tools, twenty active nodes, two remediation rounds and 120 seconds of active processing. Terminal escalation persistence may proceed after exhaustion. Current orchestration uses one remediation round, with failed verification escalated. See the Phase 06 report for test evidence and residual limitations.

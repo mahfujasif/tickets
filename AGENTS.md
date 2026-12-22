@@ -4,7 +4,7 @@
 
 - ResolveAI, Apexon Agentic AI Advance CoP, CP06: IT / Ticket Auto-Resolution Agent. Official objective is to analyse IT tickets and recommend or execute resolution steps. Required technologies are ServiceNow API, LLM, RAG and Logging System.
 - Read [REQUIREMENTS.md](REQUIREMENTS.md), [ARCHITECTURE.md](ARCHITECTURE.md) and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) before implementing changes. These document the proposed design, safety controls and assessment assumptions.
-- Implement only the currently requested phase. Phase 00 smoke checks were reported successful and Phase 01 including the ServiceNow amendment was accepted. Phase 02 was conditionally accepted at commit 150cffa. Phase 03 was accepted at c496110 and Phase 04 conditionally accepted at 4e9cf71. Phase 05 is authorised. Wait for explicit instruction before beginning Phase 06 or later.
+- Implement only the currently requested phase. Phase 00 smoke checks were reported successful and Phase 01 including the ServiceNow amendment was accepted. Phase 02 was conditionally accepted at commit 150cffa. Phase 03 was accepted at c496110 and Phase 04 conditionally accepted at 4e9cf71. Phase 05 was conditionally accepted for Phase 06. Phase 06 is authorised and awaits owner review of its implementation gate. Wait for explicit instruction before beginning Phase 07 or later.
 - Do not silently change approved requirements, policy, evaluation targets or architectural decisions. Document proposed changes and obtain clarification when they affect scope or assessment.
 
 ## Environment and development constraints

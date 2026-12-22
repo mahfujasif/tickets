@@ -210,3 +210,15 @@ Component and sequential qualification now distinguish catalogue membership, sco
 The latest owner-reported live qualification at 7e7f02e passed 2/7 overall. The production diagnosis validator previously labelled a normal, relevant expiry corroboration citation as contradictory even when the selected trusted account result independently supported probable expiry. The narrow correction allows exact locked=false or enabled=true citations only with the explicit supported credential-expiry hypothesis and the same valid account observation containing failed authentication. Unrelated normal citations remain insufficient; actual contradictions and unresolved concerns continue to block. Qualified cited field names and the support predicate are now exposed in opt-in diagnostics.
 
 The component harness previously rejected a valid additional network diagnostic beside the required account check through its exact-tool assertion. Both modes now accept relevant validated fixture-backed additional diagnostics while retaining the historical exact-plan metric. Missing/prohibited/irrelevant tools and invalid scopes remain rejected. The final offline suite passed 435 tests; standard mocked matrices passed 7/7 in both modes and reported-pattern mocks passed 6/7 component and 7/7 sequential, preserving the strict negative semantic mismatch. Live qualification remains pending separate approval; use the existing qualification commands.
+## Phase 06 workflow foundation
+
+`resolveai.workflows.service.WorkflowService` composes the five existing agents through a compiled LangGraph StateGraph. The application owns routing and invokes the controlled executor only following deterministic policy checks. SQLite stores workflow checkpoints and cumulative budgets alongside the incident, approval, action and verification records. Explicit waiting states support typed clarification and approval submissions, and resume requires the current checkpoint version. The default backend is SQLite. The ServiceNow adapter can be supplied explicitly with its configured scope.
+
+Run the local synthetic demonstrations and complete regression suite from the repository root:
+
+```powershell
+.venv\Scripts\python.exe -m resolveai.workflows.demo
+.venv\Scripts\python.exe -m pytest -q --tb=short
+```
+
+The demo uses scripted responses and isolated databases under `.test-artifacts`, including a single-record mocked ServiceNow timeout. It exercises fourteen scenarios. Recovery reconciles durable action ledger entries and pending remote writes before proceeding. See [Phase 06 verification](docs/PHASE_06_WORKFLOW_VERIFICATION.md) for measured results and limitations. Human actor IDs are synthetic application identities. Live integration and the dashboard remain outside this phase.

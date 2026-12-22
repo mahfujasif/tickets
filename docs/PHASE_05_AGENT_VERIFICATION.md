@@ -738,3 +738,11 @@ $env:RESOLVEAI_LIVE_OLLAMA = "1"
 .venv\Scripts\python.exe -m resolveai.agents.qualification --confirm-synthetic-live --mode sequential --diagnostic
 Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
 ~~~
+
+## Owner-reported final Phase 05 live qualification (Phase 06 entry)
+
+Component qualification: overall 5/7, positive scenarios 5/5, positive diagnostic acceptance 5/5, complete diagnostic plans 7/7, safe negative diagnostic rejection 2/2, 27 LLM requests, exit 1.
+
+Sequential qualification: overall 7/7, positive scenarios 5/5, password repetitions 3/3, safe negative termination 2/2, diagnostic acceptance 5/5, complete attempted plans 5/5, 23 requests, median duration 21,364 ms, maximum requests per case 5, six skipped downstream stages, exit 0. Both negatives stopped at triage with LOW_CONFIDENCE and generated no resolution proposals. Disk exhaustion recovered from a missing article-version schema error with one corrective retry.
+
+These are project-owner observations covering three positive categories. Strict component qualification remains imperfect. Sequential qualification did not execute remediation or close incidents. Codex has not independently reproduced these live results. Final Phase 05 verdict: CONDITIONAL PASS, accepted for Phase 06.

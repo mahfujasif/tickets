@@ -32,7 +32,7 @@ class WorkflowService:
     def __init__(self, db, transport, settings=None, adapter=None, *, fault=None):
         self.db = db
         self.settings = Settings.model_validate((settings or Settings()).model_dump())
-        self.adapter = adapter or SQLiteIncidentAdapter(db)
+        self.adapter = adapter if adapter is not None else SQLiteIncidentAdapter(db)
         if self.settings.incident_backend == Backend.SERVICENOW and adapter is None:
             raise Denied("Explicit remote adapter required")
         self.transport = transport
@@ -96,8 +96,14 @@ class WorkflowService:
                 else:
                     state.stage = Stage.POLICY
             elif state.status == RunStatus.RECOVERY or state.inflight:
-                if not self._reconcile(state):
-                    return state
+                recovery_budget = DurableBudget(self.store, state, self.settings)
+                recovery_budget.start()
+                try:
+                    reconciled = self._reconcile(state)
+                finally:
+                    recovery_budget.pause()
+                if not reconciled:
+                    return self.store.get(state.id)
             state.status = RunStatus.ACTIVE
             state.waiting_until = None
             self.store.save(state, "workflow_resumed")
@@ -112,7 +118,7 @@ class WorkflowService:
             state = self._check(request)
             if state.status != RunStatus.WAITING_INFO or not state.waiting_until or utc_now() >= state.waiting_until:
                 raise Denied("Clarification unavailable or expired")
-            if suspicious(request.information):
+            if suspicious(request.information) or len(self.adapter.get_incident(state.ticket_id).description) + len(request.information) + 16 > 4000:
                 raise Denied("Unsafe clarification")
             state.clarification = redact(request.information)
             state.stage, state.status = Stage.APPLY_INFO, RunStatus.ACTIVE
@@ -138,7 +144,7 @@ class WorkflowService:
             raise Conflict("Incident version or scope changed")
         context = trusted_context(self.db, state.ticket_id, state.correlation_id, state.id)
         if context.target_version != state.target_version:
-            raise Conflict("Target version changed")
+            raise TransportFailure(Failure.CONTRADICTORY_EVIDENCE)
         return context
 
     def _transition(self, state, desired, operation=None, verification=None):
@@ -194,6 +200,8 @@ class WorkflowService:
             # Read-only agent work interrupted before checkpoint is not replayed.
             if state.inflight and state.stage in (Stage.TRIAGE, Stage.KNOWLEDGE, Stage.DIAGNOSTIC, Stage.RESOLUTION, Stage.VERIFY):
                 state.failure, state.stage = "INTERRUPTED_AGENT", Stage.ESCALATE
+            if state.failure in ("PERSISTENCE_OR_SCOPE_FAILURE", "UNEXPECTED_FAILURE"):
+                state.failure = None
             state.inflight = False
             self.store.save(state, "workflow_reconciled")
             return True
@@ -220,9 +228,15 @@ class WorkflowService:
         try:
             graph = self.build_graph(budget)
             result = graph.invoke({"workflow": state.model_dump(mode="json")}, config={"recursion_limit": 45})
-            return WorkflowState.model_validate(result["workflow"])
+            WorkflowState.model_validate(result["workflow"])
+        except Exception:
+            state = self.store.get(state.id)
+            state.status = RunStatus.RECOVERY
+            state.failure = "UNEXPECTED_FAILURE"
+            self.store.save(state, "recovery_required")
         finally:
             budget.pause()
+        return self.store.get(state.id)
 
     def build_graph(self, budget):
         agents = self._agents(budget)
@@ -249,10 +263,12 @@ class WorkflowService:
                     state.inflight = False
                     self.store.save(state, "budget_or_agent_failure")
                 except (StorageError, ValueError):
+                    state = self.store.get(state.id)
                     state.failure = "PERSISTENCE_OR_SCOPE_FAILURE"
                     state.status = RunStatus.RECOVERY
                     self.store.save(state, "recovery_required")
                 except Exception:
+                    state = self.store.get(state.id)
                     state.failure = "UNEXPECTED_FAILURE"
                     state.status = RunStatus.RECOVERY
                     self.store.save(state, "recovery_required")
@@ -309,13 +325,15 @@ class WorkflowService:
             action = s.resolution.structured.proposal
             s.policy = self.executor.policy(action, s.approval.id if s.approval else None)
             if s.policy.decision == Decision.ALLOW:
-                if s.incident_status == Status.AWAITING_APPROVAL:
-                    self._transition(s, Status.IN_PROGRESS)
-                s.stage = Stage.EXECUTE
+                s.stage = Stage.RESUME_APPROVAL if s.incident_status == Status.AWAITING_APPROVAL else Stage.EXECUTE
+
             elif s.policy.decision == Decision.REQUIRE_APPROVAL and not s.approval:
                 s.stage = Stage.APPROVAL
             else:
                 self._fail(s, s.policy.reason)
+        elif stage == Stage.RESUME_APPROVAL:
+            self._transition(s, Status.IN_PROGRESS)
+            s.stage = Stage.EXECUTE
         elif stage == Stage.APPROVAL:
             s.approval = self.executor.request_approval(s.resolution.structured.proposal)
             self._transition(s, Status.AWAITING_APPROVAL)
@@ -327,8 +345,13 @@ class WorkflowService:
             if prior is None:
                 self._context(s)
                 remaining = budget.snapshot()
+                limits = self.store.budget(s.id)
+                with self.db.transaction() as connection:
+                    tool_limits = connection.execute("SELECT max_calls,max_rounds FROM tool_runs WHERE correlation_id=?", (s.correlation_id,)).fetchone()
                 required = len(required_diagnostics(action.tool_id, self._context(s).target_type))
-                if remaining["tool_calls"]+1+required > self.settings.max_tool_calls or remaining["node_visits"]+3 > self.settings.max_graph_nodes or budget.remaining <= 0:
+                if (remaining["tool_calls"]+1+required > tool_limits["max_calls"]
+                        or remaining["remediation_rounds"] >= tool_limits["max_rounds"]
+                        or remaining["node_visits"]+3 > limits["max_nodes"] or budget.remaining < 1):
                     self._fail(s, Failure.BUDGET_EXHAUSTED)
                     return
                 decision = self.executor.policy(action, s.approval.id if s.approval else None)
@@ -337,6 +360,8 @@ class WorkflowService:
                     return
                 prior = self.executor.execute(action, s.approval.id if s.approval else None)
             s.action = prior
+            if s.approval:
+                s.approval = self.executor.get_approval(s.approval.id)
             if prior.status == ToolStatus.OK:
                 s.target_version = prior.after_version
                 s.stage = Stage.VERIFY
@@ -366,6 +391,8 @@ class WorkflowService:
             suffix = "\nClarification: "+s.clarification
             description = incident.description if incident.description.endswith(suffix) else incident.description+suffix
             self._patch(s, IncidentPatch(description=description))
+            s.stage = Stage.RESUME_INFO
+        elif stage == Stage.RESUME_INFO:
             self._transition(s, Status.IN_PROGRESS)
             s.triage = s.knowledge = s.diagnostic = s.resolution = None
             s.clarification, s.questions = None, []

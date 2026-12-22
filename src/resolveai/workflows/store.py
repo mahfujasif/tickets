@@ -1,8 +1,13 @@
 """SQLite checkpoint storage with process-owned locks and optimistic writes."""
 import json
-import msvcrt
+import os
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 from contextlib import contextmanager
-from resolveai.models.domain import AuditEvent, new_id, utc_now
+from pydantic import TypeAdapter
+from resolveai.models.domain import AuditEvent, Identifier, utc_now
 from resolveai.storage.database import Conflict, NotFound
 from resolveai.workflows.contracts import WorkflowState
 
@@ -18,19 +23,26 @@ class WorkflowStore:
 
     @contextmanager
     def lock(self, identifier):
-        # Windows byte-range lock is released by the OS on exit or process death.
+        TypeAdapter(Identifier).validate_python(identifier)
+        # OS-owned lock is released on exit or process death.
         path = self.db.path.parent / (self.db.path.name + "." + identifier + ".workflow.lock")
         with path.open("a+b") as handle:
             handle.seek(0)
             try:
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                if os.name == "nt":
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 raise Conflict("Workflow already running") from None
             try:
                 yield
             finally:
                 handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                if os.name == "nt":
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
     def get(self, identifier):
         with self.db.transaction() as c:
@@ -56,13 +68,13 @@ class WorkflowStore:
 
     def save(self, state, event):
         old = state.version
-        state.version += 1
-        state.updated_at = utc_now()
+        candidate = state.model_copy(update={"version": old + 1, "updated_at": utc_now()})
         with self.db.transaction() as c:
             if c.execute("UPDATE workflows SET version=?,payload=? WHERE id=? AND version=?",
-                         (state.version, state.model_dump_json(), state.id, old)).rowcount != 1:
+                         (candidate.version, candidate.model_dump_json(), state.id, old)).rowcount != 1:
                 raise Conflict("Checkpoint version changed")
-            self.audit(c, state, event)
+            self.audit(c, candidate, event)
+        state.version, state.updated_at = candidate.version, candidate.updated_at
         return state
 
     def audit(self, c, state, event):
@@ -103,4 +115,4 @@ class WorkflowStore:
         state = self.get(identifier)
         with self.db.transaction() as c:
             rows = c.execute("SELECT payload FROM audit_events WHERE ticket_id=? ORDER BY sequence", (state.ticket_id,)).fetchall()
-        return [event for row in rows if (event := AuditEvent.model_validate_json(row["payload"])).correlation_id == state.correlation_id or event.workflow_id == identifier]
+        return [AuditEvent.model_validate_json(row["payload"]) for row in rows]

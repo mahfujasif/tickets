@@ -21,6 +21,8 @@ class Stage(StrEnum):
     RESOLVE = "resolve"
     CLOSE = "close"
     CLARIFY = "clarify"
+    RESUME_APPROVAL = "resume_approval"
+    RESUME_INFO = "resume_info"
     APPLY_INFO = "apply_info"
     ESCALATE = "escalate"
     DONE = "done"
