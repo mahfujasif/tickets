@@ -124,7 +124,7 @@ def assess_evidence(category: Category, observations: Sequence[DiagnosticResult]
         seen[item.result_id] = item
         by_tool[item.tool_id] = item.observations
         refs.append(item.result_id)
-        fields.extend(f"{item.tool_id}.{field}" for field in item.observations)
+        fields.extend(f"{item.tool_id}.{field}" for field, value in item.observations.items() if value is not None)
 
     def confirmed(reason, code):
         return result(EvidenceStatus.CONFIRMED, reason, hypotheses=[code])
@@ -179,8 +179,20 @@ def assess_evidence(category: Category, observations: Sequence[DiagnosticResult]
     return confirmed("cpu_threshold_reached", Hypothesis.CPU_SATURATION) if values["cpu_percent"] >= 80 else contradicted()
 
 
+def assessed_concerns(assessment, diagnosis, observations=()):
+    # The assessment is calculated from selected scoped observations by the application.
+    # An explicit matching hypothesis and objective support are required before
+    # resolving a literal missing-information field against already-observed evidence.
+    reconciled_fields = ()
+    if (assessment.status in (EvidenceStatus.CONFIRMED, EvidenceStatus.PROBABLE)
+            and diagnosis.hypothesis_code in assessment.supported_hypotheses
+            and not diagnosis.contradictory and not assessment.missing_mandatory_fields):
+        reconciled_fields = assessment.observed_fields
+    return classify_concerns(diagnosis, assessment.category, observations, reconciled_fields=reconciled_fields)
+
+
 def model_agreement(assessment, diagnosis):
-    concerns = classify_concerns(diagnosis, assessment.category)
+    concerns = assessed_concerns(assessment, diagnosis)
     if diagnosis.contradictory or any(item.blocking for item in concerns):
         return Agreement.MODEL_CONCERN
     if assessment.status not in (EvidenceStatus.CONFIRMED, EvidenceStatus.PROBABLE):

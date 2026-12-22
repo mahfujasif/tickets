@@ -10,8 +10,8 @@ from resolveai.agents.individual import (diagnosis_error, diagnosis_support_deta
     model_schema, triage_payload, validate_triage_output, validate_choices, validate_diagnosis_output, validate_resolution_output, response_preflight)
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION
 from resolveai.agents.references import observation_catalogue, article_catalogue, bind_reference_metadata
-from resolveai.agents.evidence_assessment import assess_evidence, model_agreement, safe_missing_fields, EvidenceStatus
-from resolveai.agents.evidence_requirements import classify_concerns, unresolved_authorisation, EvidenceStage
+from resolveai.agents.evidence_assessment import assessed_concerns, assess_evidence, model_agreement, safe_missing_fields, EvidenceStatus
+from resolveai.agents.evidence_requirements import unresolved_authorisation, EvidenceStage
 from resolveai.config.settings import load_settings
 from resolveai.models.domain import Category, KnowledgeArticle, Risk, utc_now
 from resolveai.rag.models import Evidence
@@ -176,7 +176,7 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                     selected = [item for item in trusted if item.result_id in output.evidence_ids]
                     assessment = assessment_for(selected)
                     agreement = model_agreement(assessment, output)
-                    downstream_concerns = classify_concerns(output, category, selected)
+                    downstream_concerns = assessed_concerns(assessment, output, selected)
                     model_contradiction = output.contradictory
                     error = diagnosis_error(output, trusted, assessment)
                     if error:

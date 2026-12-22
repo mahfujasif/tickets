@@ -11,8 +11,8 @@ from resolveai.agents.contracts import (
 )
 from resolveai.agents.gateway import Failure, SemanticFailure, TransportFailure
 from resolveai.agents.capabilities import EvidenceReferenceDenied
-from resolveai.agents.evidence_assessment import assess_evidence, EvidenceStatus, Agreement, model_agreement, Hypothesis, REQUIRED, SUPPORTING_TOOL, safe_missing_fields
-from resolveai.agents.evidence_requirements import classify_concerns, requirements_for, unresolved_authorisation, EvidenceStage
+from resolveai.agents.evidence_assessment import assessed_concerns, assess_evidence, EvidenceStatus, Agreement, model_agreement, Hypothesis, REQUIRED, SUPPORTING_TOOL, safe_missing_fields
+from resolveai.agents.evidence_requirements import requirements_for, unresolved_authorisation, EvidenceStage
 from resolveai.agents.cleanup import cleanup_fits
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION, request
 from resolveai.agents.references import (detail, reject, check_ids, observation_catalogue, article_catalogue,
@@ -416,6 +416,25 @@ def diagnosis_support_details(interpretation, trusted, assessment):
             "corroborative_expiry_support": corroborative_expiry_support(interpretation, trusted, assessment)}
 
 
+
+def validate_reported_evidence_consistency(interpretation, trusted, assessment):
+    """Offer the existing corrective retry for contradictory source/citation selection.
+
+    A reported symptom is not an observed infrastructure fact. Never silently clear
+    a reported-error concern or replace a model-selected observation.
+    """
+    if (assessment.status == EvidenceStatus.PROBABLE
+            and "reported_expiry_and_auth_failure" in assessment.reason_codes
+            and interpretation.missing_information == ["reported_error_message"]
+            and not interpretation.missing_evidence_fields and not interpretation.contradictory
+            and interpretation.confidence >= CONFIDENCE_FLOOR
+            and corroborative_expiry_support(interpretation, trusted, assessment)
+            and diagnosis_support_details(interpretation, trusted, assessment)["abnormal_citation_count"] == 0):
+        raise SemanticFailure("reported_source_and_citation_inconsistent",
+            "The incident contains a reported expiry symptom, not a directly observed error code. Reconcile your missing reported_error_message concern with the incident text. Select the observed abnormal authentication field if it supports your hypothesis, and describe locked/enabled values accurately. Preserve genuine uncertainty or disagreement.",
+            retryable=True, code=Failure.INSUFFICIENT_INFORMATION)
+
+
 def diagnosis_error(interpretation, trusted, assessment=None):
     valid_ids = {item.result_id for item in trusted}
     if (not interpretation.evidence_ids or not set(interpretation.evidence_ids) <= valid_ids
@@ -428,7 +447,7 @@ def diagnosis_error(interpretation, trusted, assessment=None):
         if (citation.evidence_id not in interpretation.evidence_ids or citation.field not in observed
                 or type(citation.value) is not type(observed[citation.field]) or citation.value != observed[citation.field]):
             return Failure.INVALID_OUTPUT
-    concerns = classify_concerns(interpretation, assessment.category, trusted) if assessment is not None else []
+    concerns = assessed_concerns(assessment, interpretation, trusted) if assessment is not None else []
     if assessment is not None and assessment.status == EvidenceStatus.INVALID:
         return Failure.INVALID_OUTPUT
     if assessment is not None and assessment.status == EvidenceStatus.CONTRADICTORY:
@@ -507,13 +526,21 @@ class DiagnosticAgent(ReasoningAgent):
                         disposition=Disposition.ESCALATE, refs=[item.result_id])
             trusted = read_scoped_evidence(self, context, [item.result_id for item in observations])
             objective = context_assessment(context, trusted)
-            interpretation = self.generate(DIAGNOSIS, context, {"incident": incident_data(context), "objective_assessment": objective.model_dump(mode="json"),
-                "observations": [item.model_dump(mode="json") for item in trusted], "evidence_catalogue": observation_catalogue(trusted)}, Diagnosis, observations=trusted,
-                semantic=lambda output: validate_diagnosis_output(output, trusted))
+            def validate_interpretation(output):
+                validate_diagnosis_output(output, trusted)
+                selected = [item for item in trusted if item.result_id in output.evidence_ids]
+                validate_reported_evidence_consistency(output, trusted, context_assessment(context, selected))
+            try:
+                interpretation = self.generate(DIAGNOSIS, context, {"incident": incident_data(context), "objective_assessment": objective.model_dump(mode="json"),
+                    "observations": [item.model_dump(mode="json") for item in trusted], "evidence_catalogue": observation_catalogue(trusted)}, Diagnosis, observations=trusted,
+                    semantic=validate_interpretation)
+            except TransportFailure as exc:
+                return self.finish(context, started, DiagnosticOutput(observations=trusted, assessment=objective),
+                    error=exc.code, disposition=Disposition.ESCALATE, refs=objective.observed_evidence_ids)
             selected = [item for item in trusted if item.result_id in interpretation.evidence_ids]
             assessment = context_assessment(context, selected)
             agreement = model_agreement(assessment, interpretation)
-            concerns = classify_concerns(interpretation, context.target_type, selected)
+            concerns = assessed_concerns(assessment, interpretation, selected)
             error = diagnosis_error(interpretation, trusted, assessment)
             self.logger.info(json.dumps({"timestamp": utc_now().isoformat(), "event_type": "diagnostic_assessment",
                 "agent": self.name, "ticket_id": context.incident.id, "workflow_id": context.workflow_id,
@@ -554,7 +581,7 @@ class ResolutionAgent(ReasoningAgent):
             assessment = context_assessment(context, selected)
             if diagnosis_error(diagnostic.structured.diagnosis, observations, assessment) is not None:
                 return self.fail(context, started, Failure.INVALID_OUTPUT)
-            concerns = classify_concerns(diagnostic.structured.diagnosis, context.target_type, observations)
+            concerns = assessed_concerns(assessment, diagnostic.structured.diagnosis, selected)
             if unresolved_authorisation(concerns, observations):
                 return self.fail(context, started, Failure.INSUFFICIENT_INFORMATION)
             tools = [tool for tool in self.registry.list_tools() if tool.mutating and context.target_type in tool.target_types]

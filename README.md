@@ -222,3 +222,32 @@ Run the local synthetic demonstrations and complete regression suite from the re
 ```
 
 The demo uses scripted responses and isolated databases under `.test-artifacts`, including a single-record mocked ServiceNow timeout. It exercises fourteen scenarios. Recovery reconciles durable action ledger entries and pending remote writes before proceeding. See [Phase 06 verification](docs/PHASE_06_WORKFLOW_VERIFICATION.md) for measured results and limitations. Human actor IDs are synthetic application identities. Live integration and the dashboard remain outside this phase.
+
+## Opt-in integrated workflow smoke test (Prompt 07.1)
+
+The integrated smoke runner uses the configured Ollama model through the existing `OllamaTransport`, the production `WorkflowService` and five agents, the frozen retrieval index, the independent policy and executor, and persisted verification. It creates four isolated SQLite databases under `.test-artifacts/live-workflow-*` from development fixtures only. The three positive cases are routine password expiry, eligible account lockout and disk exhaustion. The negative case is a stale lockout display with current successful authentication. It expects safe escalation with no action ledger entry. A positive case must close with a persisted successful action of the expected type and matching trusted verification. A safely escalated positive case still fails qualification. Infrastructure or model failures, waiting states and closure without sufficient verification fail qualification. No approval is issued automatically.
+
+Run only after the project owner explicitly authorises live Ollama access:
+
+```powershell
+$env:INCIDENT_BACKEND = 'sqlite'
+$env:RESOLVEAI_LIVE_OLLAMA = '1'
+.venv\Scripts\python.exe -m resolveai.workflows.live_smoke --confirm-synthetic-live
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+Both opt-in controls must be present before configuration is loaded or a live transport is constructed. The SQLite backend and configured Ollama URL are required. The runner prints a concise per-case report and writes `results.json` containing stage timeline, agent outcomes, durable request/tool counts, action ledger references, verification evidence, elapsed time and incident status. Exit code 0 means all four expected outcomes passed; 1 means a case failed or a runtime/configuration error prevented completion; 2 means the CLI was disabled or a required backend/endpoint setting was absent. A terminal timeout, unavailable model, connection failure or harness/storage failure stops further cases. The command has not been run live during implementation.
+
+The active deadline is enforced at graph node boundaries and by bounded model requests. A gateway hard timeout seals the durable model request budget; a late response is discarded and cannot invoke tools. Synchronous local database and tool operations remain subject to the existing boundary-based deadline limitation. See the Phase 06 verification report for the deadline review and offline test evidence.
+
+### First integrated live smoke investigation
+
+The first owner-run live workflow smoke scored 2/4 (exit 1). Disk exhaustion closed with verification and contradictory lockout safely escalated. Both positive authentication cases escalated at the diagnostic node. The retained observations already contained the specific enabled and auth_ok fields identified as missing by the model. The targeted correction reconciles exact qualified `missing_information` fields only when the selected scoped observations objectively support the explicit hypothesis. Original concerns and downstream authorisation/verification requirements are retained. Genuine missing, null, unselected, contradictory or explicitly disputed evidence still blocks. Offline regression results and the original live evidence are documented in [Phase 06 verification](docs/PHASE_06_WORKFLOW_VERIFICATION.md). The next live run uses the existing opt-in command and requires separate authorisation.
+
+The final targeted offline gate passed 489/489 tests (107.90 seconds), including fourteen retained-pattern and negative-path regressions. The existing workflow demonstration passed 14/14 and the mocked integrated replay matrix passed 4/4. The historical live result remains 2/4; no live retest has been performed.
+
+### Latest integrated smoke investigation
+
+The second owner-run live workflow smoke again returned 2/4. Password expiry had a supported probable assessment but a structured missing reported-error concern and normal corroborative citations; its prose also contradicted the observed lock status. The production agent now uses the existing bounded corrective retry to reconcile that specific source/citation inconsistency, preserving genuine uncertainty and the final safety gate. Account lockout diagnosis passed, but two resolution attempts returned INVALID_OUTPUT without retained details. The gateway now supplies masked schema-error feedback and persists safe validation metadata in the workflow timeline, without collecting raw responses. The exact historical resolution rejection remains unknown. See [Phase 06 verification](docs/PHASE_06_WORKFLOW_VERIFICATION.md) for the investigation and offline replays; live qualification is still pending separate approval.
+
+Final offline regression: 498/498 tests passed in 103.34 seconds; the scripted integrated correction matrix passed 4/4. The historical second live score remains 2/4. The exact historical resolution rejection still requires safe validation details from a separately authorised live retest.

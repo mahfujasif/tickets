@@ -35,17 +35,21 @@ class SyntheticDiagnostics:
         self.event("response", content_type=kind, length=len(raw) if isinstance(raw, (str, list, dict)) else None,
                    preview=preview, truncated=isinstance(raw, str) and len(raw) > 2048)
 
-    def validation(self, stage, exc, schema):
+    @classmethod
+    def validation_metadata(cls, stage, exc, schema):
+        """Bounded schema metadata only; never retain input values or exception messages."""
         if isinstance(exc, json.JSONDecodeError):
-            self.event("validation", stage=stage, reason="JSONDecodeError", line=exc.lineno, column=exc.colno)
-        elif isinstance(exc, ValidationError):
-            words = self.vocabulary(schema)
+            return {"stage": stage, "reason": "JSONDecodeError", "line": exc.lineno, "column": exc.colno}
+        if isinstance(exc, ValidationError):
+            words = cls.vocabulary(schema)
             errors = exc.errors(include_url=False, include_context=False, include_input=False)
-            details = [{"field": [part if isinstance(part, int) or part in words else "[MASKED]" for part in item["loc"]],
-                        "type": item["type"]} for item in errors[:20]]
-            self.event("validation", stage=stage, error_count=len(errors), errors=details)
-        else:
-            self.event("validation", stage=stage, reason="duplicate_json_field_or_invalid_value")
+            details = [{"field": [part if isinstance(part, int) or part in words else "[MASKED]" for part in item["loc"][:8]],
+                        "type": item["type"]} for item in errors[:10]]
+            return {"stage": stage, "error_count": len(errors), "errors": details}
+        return {"stage": stage, "reason": "duplicate_json_field_or_invalid_value"}
+
+    def validation(self, stage, exc, schema):
+        self.event("validation", **self.validation_metadata(stage, exc, schema))
 
     def attempt(self, template, attempts, stage, error, retryable, reason):
         self.event("attempt", template=template, attempts=attempts, stage=stage, error=error,

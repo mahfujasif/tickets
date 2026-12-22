@@ -29,6 +29,7 @@ class EvidenceConcern(Model):
     requirement: EvidenceRequirement
     observed: bool
     blocking: bool
+    reconciled: bool = False
 
 
 D, A, V = EvidenceStage.DIAGNOSTIC, EvidenceStage.AUTHORISATION, EvidenceStage.VERIFICATION
@@ -96,7 +97,7 @@ def field_available(field, observations):
     return any(item.tool_id == tool and item.observations.get(name) is not None for item in observations)
 
 
-def classify_concerns(diagnosis, category, observations=()):
+def classify_concerns(diagnosis, category, observations=(), *, reconciled_fields=()):
     """Only exact unambiguous field names may be deferred. Original text remains in Diagnosis."""
     requirements = requirements_for(category)
     by_name = {item.field: item for item in requirements}
@@ -111,9 +112,14 @@ def classify_concerns(diagnosis, category, observations=()):
             # Explicit optional prose remains optional only when it does not name a diagnostic prerequisite.
             blocking = D in requirement.stages or (
                 EvidenceStage.UNKNOWN in requirement.stages and source != "optional_follow_up")
-            observed = field_available(requirement.field, observations)
+            # Only a literal qualified missing-information field can be reconciled against
+            # a supported assessment of selected, validated observations. Preserve explicit
+            # missing-evidence declarations, prose, and all downstream requirements.
+            reconciled = (source == "missing_information" and text == requirement.field
+                          and requirement.field in reconciled_fields)
+            observed = reconciled or field_available(requirement.field, observations)
             concerns.append(EvidenceConcern(source=source, index=index, requirement=requirement,
-                observed=observed, blocking=blocking))
+                observed=observed, blocking=blocking and not reconciled, reconciled=reconciled))
     return concerns
 
 

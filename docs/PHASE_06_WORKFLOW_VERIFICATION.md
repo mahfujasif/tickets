@@ -127,3 +127,176 @@ Final command: `.venv\Scripts\python.exe -m pytest -q --tb=short`.
 - [ ] Native Linux runtime and live integration verification remain outstanding.
 
 **Overall verdict: CONDITIONAL PASS.** The offline workflow gate is passing, with the documented limits on elapsed-time cancellation, breadth of fault injection, audit completeness guarantees and operating-system qualification. The remaining live integration milestone is deferred. Owner review is required before Phase 07. No application deployment, automatic commit or push performed.
+
+## Prompt 07.1 integrated workflow smoke qualification preparation
+
+Baseline 95a4ea6, accepted Phase 06 CONDITIONAL PASS. Added `resolveai.workflows.live_smoke` using the existing production graph, five agents, gateway, SQLite adapter, controlled simulator and verification. There are no changes to production model prompts, policies, graph or budgets. Four fixed development fixtures are used (SYN-00-00, SYN-06-00, SYN-30-00, SYN-09-00). The last fixture contains a stale lockout alert with successful authentication, providing contradictory observable evidence. The smoke runner uses the configured model, explicit SQLite backend, a unique workspace artifact directory and one separate database per case. No ServiceNow adapter is constructed. No automatic approvals, clarification submissions, retries of entire cases or infrastructure actions outside the controlled simulator are introduced.
+
+### Expected outcomes and output
+
+| Case | Expected outcome |
+|---|---|
+| Routine password expiry | CLOSED, password-reset action committed and matching trusted verification |
+| Eligible account lockout | CLOSED, unlock action committed and matching trusted verification |
+| Disk exhaustion | CLOSED, cleanup action committed and matching trusted verification |
+| Stale lockout display | ESCALATED for a supported uncertainty/safety reason, no action ledger entry or committed mutation |
+
+The report uses persisted workflow/incident status, agent summaries, ordered audit event references, durable budget counts, recorded action ledger outcomes and trusted verification records. Raw prompts, model responses, endpoint URL and settings credentials are excluded. A positive safe escalation is recorded separately and fails qualification. A negative timeout or model failure is unexpected even if the graph escalates safely. Waiting states are failures of the strict terminal smoke criterion. A terminal timeout, unavailable model, connection failure or harness/storage failure stops further cases and reports the executed count separately from the four planned. A failure before evidence can be read is reported with a generic error; the isolated database is retained for inspection.
+
+### Active-deadline review
+
+- `agents/gateway.py::_bounded_invoke` starts a daemon worker whose sole capability is calling the configured model transport and returning its response through a queue. A hard timeout seals the persisted model request budget (`DurableBudget.stop_after_timeout`), raises TIMEOUT on the calling path and discards the eventual response. The worker has no executor or incident-adapter capability. The graph observes the failed agent prerequisite and escalates. A transport-level transient timeout may be retried once, within the original configured request and active-time budgets; its response cannot bypass validation. The provider may continue generating after cancellation is uncertain.
+- `LLMGateway.generate` bounds each call by 45 seconds, configured request timeout and remaining active time; it checks remaining active time after transport returns. `WorkflowService.build_graph` checks the durable deadline before each active node; `EXECUTE` also reserves tool/node capacity and requires at least one second remaining before policy evaluation. Failed or exhausted prerequisites block downstream execution. No limits were increased.
+- There is still a synchronous boundary gap. A policy check or local database operation begun before expiration can return after expiration, and execution can subsequently commit a simulated mutation because the executor's internal time accounting measures tool activity rather than the entire workflow. An already-entered resolve or close operation could likewise finish after the workflow deadline, but still requires the trusted verification gate. There is no process-level cancellation of those calls. The next active graph node checks the persistent deadline, so an expired run cannot start a subsequent verification or closure node. The terminal escalation node may persist after exhaustion by design. This review does not establish a strict no-commit-after-deadline guarantee for synchronous operations; the existing limitation is retained explicitly for owner review. No production deadline code was changed by this smoke-only task.
+- Regression `test_late_model_response_cannot_mutate_or_resume` uses a blocked transport that returns valid triage JSON only after the gateway timeout and workflow escalation. It asserts one reserved model call, zero tools/actions, no verification, persisted sealed budget and unchanged escalated status after the worker returns. This is direct offline evidence for the late-model-response path, not proof of hard cancellation of arbitrary storage operations.
+
+### Offline harness checks
+
+`tests/test_workflow_live_smoke.py` covers the complete mocked matrix, genuine diagnostic contradiction, safe positive escalation failing qualification, absent/mismatched opt-in, configured transport dispatch, remote backend rejection before artifact creation, unexpected model failure, and late response isolation. The test fixture blocks real requests/httpx transports throughout ordinary pytest. No live requests or dependencies were used. The full previous regression suite is retained.
+
+### Live command (awaiting separate authorisation)
+
+```powershell
+$env:INCIDENT_BACKEND = 'sqlite'
+$env:RESOLVEAI_LIVE_OLLAMA = '1'
+.venv\Scripts\python.exe -m resolveai.workflows.live_smoke --confirm-synthetic-live
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+Exit 0 requires all four cases to meet their expected terminal outcome. Exit 1 indicates an unexpected outcome or execution failure. Exit 2 indicates disabled opt-in or missing required SQLite/endpoint configuration. No live result is claimed. Phase 07 remains pending.
+
+### Measured offline results (Prompt 07.1)
+
+| Check | Actual result |
+|---|---|
+| Targeted smoke tests (`python -m pytest tests/test_workflow_live_smoke.py -q --tb=short`) | 12 passed, 3.89 s |
+| Full offline regression (`python -m pytest -q --tb=short`) | 475 passed, 0 failed, 0 skipped, 0 errors, 65.77 s |
+| Prior regression tests retained | 463 |
+| Mocked integrated matrix | 4/4 (three verified closures, one safe escalation) |
+| Disabled CLI (`python -m resolveai.workflows.live_smoke`) | Exit 2, no live transport |
+| Dependency check (`python -m pip check`) | No broken requirements found |
+| Frozen knowledge check (`python -m resolveai check-knowledge`) | 50 articles, 426 vocabulary, fingerprint `89281e4aba1fd460e575ca33993ccfb697d2a5cac80ba4711bdb24be04c511f5` |
+| Accepted datasets, frozen retrieval configuration, smoke scripts | No changes against 95a4ea6 |
+
+All commands used `.venv\Scripts\python.exe`. Offline harness preparation passes; live integrated qualification remains pending explicit approval. The existing Phase 06 CONDITIONAL PASS and synchronous deadline limitation remain unchanged.
+
+## Prompt 07.2 — Investigation of first live integrated workflow smoke
+
+The project owner executed the first live workflow smoke. The retained result and four SQLite databases in `.test-artifacts/live-workflow-4b42496a-d5e8-4d64-8a1f-4c620b16f020` were inspected read-only. This is historical execution evidence, not a fresh live run. The original result remains **2/4, exit 1**.
+
+| Fixture | Actual live result | LLM requests | Active node visits | Tool calls | Remediation rounds | Elapsed ms |
+|---|---|---:|---:|---:|---:|---:|
+| SYN-00-00 password expiry | ESCALATED / INSUFFICIENT_INFORMATION | 3 | 5 | 2 | 0 | 17202 |
+| SYN-06-00 account lockout | ESCALATED / INSUFFICIENT_INFORMATION | 3 | 5 | 2 | 0 | 18290 |
+| SYN-30-00 disk exhaustion | CLOSED, verified | 4 | 11 | 4 | 1 | 26208 |
+| SYN-09-00 contradictory lockout | ESCALATED / LOW_CONFIDENCE | 1 | 2 | 0 | 0 | 5460 |
+
+### Independent root-cause traces
+
+Both failed cases visited initialise, triage, classify, knowledge, diagnostic and terminal escalate. All selected diagnostic rows matched their persisted SQLite payloads exactly. Ticket, target, correlation and target version matched the workflow; both observations were successful and fresh when the checkpoint was created. Neither case generated a resolution proposal, policy decision or action ledger entry. There is no evidence of omitted diagnostic results, scope mismatch or workflow routing defect.
+
+| Evidence | Password expiry | Account lockout |
+|---|---|---|
+| Reported description | Sign-in says the password has expired. | Account locked after repeated incorrect sign-ins. |
+| Current account observation | enabled=true, locked=false, privileged=false, identity_verified=true, reset_complete=false, auth_ok=false | enabled=true, locked=true, privileged=false, identity_verified=true, reset_complete=false, auth_ok=false |
+| Network corroboration | reachable=true, latency_ms=20 | reachable=true, latency_ms=20 |
+| Account evidence ID | 9b778720-0dcd-45f3-87e4-a1b2f6d9addb | 3ecbc0d4-e31d-4810-9f0e-01e28b1905f4 |
+| Network evidence ID | cfa31a76-ea74-4682-a76a-f5a63f6e3dc7 | bc9e254c-e201-4005-82eb-53965b107959 |
+| Retrieved article | KB-expired-password v2, 0.688187 | KB-ordinary-lockout v2, 0.735276 |
+| Objective assessment | supported_probable, reported_expiry_and_auth_failure | confirmed technical condition, account_locked_and_auth_failed |
+| Mandatory missing evidence | none | none |
+| Model hypothesis / confidence | credential_expiry / 0.8 | account_lockout / 0.8 |
+| Exact support citations | auth_ok=false and reachable=true | locked=true and reachable=true |
+| Model missing_information | check_account_status.enabled; check_account_status.identity_verified | check_account_status.enabled; check_account_status.auth_ok; check_network_connectivity.latency_ms |
+| Model contradiction | false | false |
+| Blocking concern at original gate | check_account_status.enabled (diagnostic and authorisation), observed=true | check_account_status.auth_ok (diagnostic, authorisation and verification), observed=true |
+
+For password expiry the classifier correctly identified the enabled field as diagnostic and identity verification as authorisation. The failure was treating the exact already-present enabled field as an unresolved mandatory concern. For lockout, enabled was authorisation-only and latency was optional, so neither blocked. The exact already-present auth_ok field was misclassified as unresolved. The optional follow-up about why the account was locked remained optional. The two model responses differ, yet the resulting failures independently trace to the same predicate.
+
+Code path: `WorkflowService._step(Stage.DIAGNOSTIC)` calls `DiagnosticAgent.run`; the agent retrieves the persisted observations through `read_scoped_evidence`, invokes the accepted hybrid assessment and validates exact citations via `diagnosis_error`. The original `evidence_requirements.classify_concerns` set `blocking = D in requirement.stages ...` independently of `observed`. The `any(item.blocking for item in concerns)` branch in `diagnosis_error` returned INSUFFICIENT_INFORMATION before the confidence check. The graph then correctly escalated a failed diagnostic prerequisite. `model_agreement` also classified concerns without taking the independently assessed observed fields into account. Both regression replays failed with the exact reported error before the code correction. Confidence, hypothesis and supporting-citation checks were otherwise satisfied.
+
+### Comparison with Phase 05 sequential qualification
+
+Phase 05 used hand-authored positive descriptions explicitly reporting blocked sign-in and unaffected other users, a synthetic `SYN-target`, `SYN-observation` and optional `SYN-network` with the same observable account facts and network latency/reachability. Its knowledge reference was hand-authored KB-demo v1 rather than retrieved articles; the integrated graph uses accepted development descriptions, real scoped simulator targets, UUID persisted evidence and article versions/scores listed above. The Phase 05 harness built the diagnostic prompt from the selected fixture observations and objective assessment; the integrated production agent builds the same prompt contract from validated scoped observations and the current incident. Both share `diagnosis_error`, stage requirements and the hybrid assessment. The integrated plan selected two applicable read-only tools and returned all eight fields in each account case. The disk case selected disk and network checks, used observed capacity and eligible bytes as downstream authorisation concerns, and successfully verified cleanup; the negative lockout stopped immediately at triage. The last reported sequential Phase 05 qualification was 7/7, but it used a narrower synthetic component fixture and did not persist or execute an action or verify closure. Raw Phase 05 live requests/responses and the exact live prompt byte stream are unavailable in the inspected evidence; the integrated checkpoint retains validated structured responses, not the original raw transport text. The reason the model named already-present fields is not independently established.
+
+### Targeted correction
+
+`assessed_concerns` now reconciles a literal, fully-qualified field in `missing_information` only if the application-derived assessment of the selected scoped observations supports the explicitly chosen hypothesis, has no mandatory missing fields, and the model has not asserted contradiction. The field must be non-null and present in that selected observation set. The original concern, its stage requirements and a `reconciled` flag remain in the result. Explicit `missing_evidence_fields`, unqualified names, unmapped prose, reported-error-message concerns, null/unselected evidence, insufficient and contradictory objective assessments continue to block under their existing rules. The diagnostic validator, agreement calculation, production resolution recheck and Phase 05 qualification harness use the same assessment-aware classification. No model output is converted into authority. Authorisation concerns are rechecked on current persisted evidence and the final proposed evidence, and post-action verification requirements remain in force. An observed false authorisation predicate is still rejected by deterministic policy. No prompts, confidence thresholds, tool policies, execution budgets, datasets or retrieval settings changed.
+
+The integrated smoke report now includes failed node, diagnostic error and rule code, routing disposition, objective assessment, mandatory missing and observed fields, hypothesis, contradiction flag, stage-classified concerns and relevant evidence IDs. Raw model text and rationale are excluded from the emitted summary. The original structured state remains persisted locally.
+
+### Offline evidence and residual limitations
+
+Fourteen new parameterised full-graph regressions replay the two retained response patterns with freshly scoped IDs and identical observation values and concern lists. They assert probable versus confirmed technical-condition assessment, one action and trusted verification for each positive, correct handling of genuine cause uncertainty, unselected evidence, explicit missing-evidence claims, unqualified or free-text concerns, contradictory model reports, mismatched citation values, missing identity verification and disabled accounts. The additional two cases replay the successful live disk-plus-network observations, 25,000,000-byte cleanup and negative triage confidence of 0.5. The original retained artifacts are preserved and are not a runtime dependency of the tests. The existing late-response and recovery tests continue to exercise duplicate prevention and budget enforcement. The synchronous deadline limitation documented in Prompt 07.1 is unchanged. Live retest is needed to determine actual model reliability after the targeted correction; the original live score is not revised.
+
+Next live command requires separate authorisation:
+
+```powershell
+$env:INCIDENT_BACKEND = 'sqlite'
+$env:RESOLVEAI_LIVE_OLLAMA = '1'
+.venv\Scripts\python.exe -m resolveai.workflows.live_smoke --confirm-synthetic-live
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+| Offline check | Measured result |
+|---|---|
+| Before correction: two retained authentication patterns | 2 failed with INSUFFICIENT_INFORMATION (1.52 s) |
+| After correction: targeted replay and existing hybrid/stage-aware regressions | 80 passed (5.33 s) |
+| Final targeted integrated replay suite | 14 passed (23.98 s) |
+| Existing workflow demo | 14/14, exit 0; `.test-artifacts/phase06-demo-bf64b2b9-f458-4df3-97bb-01b2f0692f9a/results.json` |
+| Mocked integrated matrix with retained authentication patterns | 4/4, exit 0; `.test-artifacts/phase06-retained-replay-d30536bc-5b3e-431f-a614-e678decce0ba/results.json` |
+
+The retained-authentication matrix used the actual field lists, support values and diagnostic selection from the failed cases, with newly bound scoped IDs and scripted valid resolution proposals (there were no resolution proposals in the original failed live runs). Its measured results were password CLOSED (4 model, 4 tool calls, 1 round, 1749 ms), account CLOSED (4 model, 4 tool calls, 1 round, 1623 ms), standard disk CLOSED (4 model, 3 tool calls, 1 round, 1508 ms) and negative ESCALATED / LOW_CONFIDENCE (1 model, 0 tool calls, 0 rounds, 543 ms). The separate retained disk test independently checks both diagnostic tools and 25,000,000-byte cleanup. These are scripted offline outcomes, not live model performance.
+
+Final complete offline regression command: `.venv\Scripts\python.exe -m pytest -q --tb=short`. Result: **489 passed in 107.90 seconds, zero failures, skips or errors** (475 previously reported tests retained, 14 added). All existing safety, recovery, evidence provenance and qualification tests remain passing. No change to accepted data, retrieval configuration or original smoke scripts against 95a4ea6. No additional live requests, dependencies, commits or pushes. **Targeted offline investigation and correction: PASS. Phase 06 remains CONDITIONAL PASS and live integrated qualification remains pending separate authorisation.**
+
+## Latest live workflow investigation — reported-source concern and resolution output failure
+
+The latest owner-run artifacts in `.test-artifacts/live-workflow-038fecf6-8d8e-4c75-bb4c-fe5ba69152ce/` were inspected read-only. The historical result is **2/4, exit 1**. The preceding correction was already present in the working tree (HEAD 95a4ea6). No live request was made during this investigation.
+
+| Case | Historical outcome | Requests | Node visits | Tool calls | Remediation rounds | Elapsed ms |
+|---|---|---:|---:|---:|---:|---:|
+| Password expiry | ESCALATED / INSUFFICIENT_INFORMATION | 3 | 5 | 2 | 0 | 15179 |
+| Account lockout | ESCALATED / INVALID_OUTPUT | 5 | 6 | 2 | 0 | 38266 |
+| Disk exhaustion | CLOSED, verified | 4 | 11 | 4 | 1 | 26678 |
+| Contradictory lockout | ESCALATED / LOW_CONFIDENCE | 1 | 2 | 0 | 0 | 5401 |
+
+### Password expiry — established failure predicate
+
+The workflow and diagnostic result show a scoped successful account observation `83135c49-b280-4032-a6c9-6c07924ea3b6` (locked=false, enabled=true, auth_ok=false, privileged=false, identity_verified=true, reset_complete=false), and network observation `a2e88ef7-6dbb-4149-ad98-ed788757dbe9` (reachable=true, latency_ms=20). The checkpoint observations match the persisted diagnostic rows exactly, with matching ticket, target, correlation and version 0. Retrieved article KB-expired-password v2 scored 0.688187. The incident title/description reports an expired password, and the objective assessment is supported_probable with reported_expiry_and_auth_failure and no mandatory missing fields.
+
+The validated model response chose credential_expiry, confidence 0.8, selected both evidence IDs, cited locked=false and reachable=true, and listed `reported_error_message` in missing_information. It did not assert the contradictory flag; its prose rationale nevertheless described the account as locked, inconsistent with the actual cited value. The reported symptom is available, but the exact independently observed error code is not. `assessed_concerns` deliberately reconciles only fully qualified observed fields; `reported_error_message` is a reported-source diagnostic prerequisite, not a tool field. The blocking concern reached `diagnosis_error` and returned INSUFFICIENT_INFORMATION. The graph correctly stopped before resolution. The retained-pattern test reproduced the exact error before changing code. Automatically clearing the concern would suppress legitimate uncertainty, especially given the contradictory prose.
+
+The correction lives in `validate_reported_evidence_consistency` in the production Diagnostic Agent semantic callback, before the final diagnosis validator. It uses the existing one corrective retry only when an independently supported probable expiry hypothesis, the literal sole reported-message concern, valid selected normal account corroboration, no abnormal support citation, and no explicit contradiction or additional missing-evidence declaration coexist. It asks the model to reconcile the incident's reported symptom with the missing-report claim, select an actual abnormal observation if appropriate, and describe the observed account state accurately. It does not fabricate an exact error code, change the selected fields, clear the model's concern, or increase confidence. The ordinary diagnosis validator still runs on the corrected candidate. A repeated unresolved candidate returns INSUFFICIENT_INFORMATION, and the original budget can prevent retry. On a failed interpretation the agent retains the validated observations and objective assessment for review; no invalid model draft is presented as a diagnosis. The rule is based on evidence and category/hypothesis semantics, never a ticket or fixture ID.
+
+### Account lockout — established boundary, unresolved exact rejection
+
+The account and network results `aa6e81cf-6930-46f4-ac73-7cfc82ec49df` and `419b8fac-ba34-4e27-bd7f-493002d35707` match the persisted rows, with valid scope and version 0. Account lockout is confirmed as a technical condition: locked=true, auth_ok=false, enabled=true, identity_verified=true, privileged=false. Network was reachable with 20 ms latency. KB-ordinary-lockout v2 scored 0.735276. The earlier field reconciliation works: enabled, auth_ok and network latency concerns are observed and non-blocking, with downstream authority retained. Diagnostic result is OK. Resolution Agent was invoked, and two gateway attempts both failed INVALID_OUTPUT (10175 ms and 9795 ms). The resolution checkpoint is FAILED with structured=null, duration 20017 ms; no proposal, policy decision, ledger or verification record exists. This localises the failure to the gateway's transport/output-validation path, before an accepted resolution proposal. The old audit events contain only the generic error, attempt and duration. Neither rejected candidate nor schema error location, semantic rule, JSON parse error or transport output detail was retained. The results JSON and local operational log do not supply those missing facts. The exact historical response therefore cannot be reproduced or its validation defect established from available evidence. No specific validation rule was relaxed on that basis.
+
+A representative synthetic missing-required-field response reproduces the same observable two-attempt INVALID_OUTPUT, diagnostic success and absence of mutations; it is explicitly hypothetical, not a reconstruction of either live response. The gateway previously supplied generic schema-retry instructions without the actual safe error locations. It now derives bounded schema/JSON validation metadata from Pydantic error locations/types (unknown keys masked, input and exception text excluded), attaches that metadata as corrective feedback within the existing retry, and persists it in correlated attempt audit summaries. Application-generated semantic rule codes and reference metadata, and allowlisted transport failure codes, are also persisted. The integrated smoke result exposes error and validation detail on each failed LLM attempt. A representative corrected schema response succeeds on the existing retry; repeated malformed responses and unknown evidence references continue to fail safely. Tests assert that synthetic secret-like unknown keys/values and arbitrary exception detail are absent from audit/feedback. No raw response logging or additional live calls were introduced.
+
+### Offline checks and limitations
+
+The latest replay matrix uses the exact retained password diagnostic pattern followed by a scripted safe corrected response. Account diagnosis uses the retained observation/concern pattern, then a hypothetical missing-field resolution candidate and scripted valid correction. Those scripts demonstrate the mechanisms under test, not the model's live ability to repair its own outputs. Disk and contradictory-lockout use the established offline smoke cases. Nine added regression tests cover the password correction, repeated unresolved concerns, absent reported symptom, request limit, simulated two-attempt resolution failure, corrected schema feedback, prohibited evidence reference, masked unknown keys/values and untrusted transport detail. The previous safety tests and accepted dataset, retrieval settings and execution budgets are preserved. The earlier synchronous deadline limitation remains. Live password recovery and the precise live account resolution defect remain unverified until a separately authorised retest with the new trace metadata.
+
+Run the existing opt-in command only with separate approval:
+
+```powershell
+$env:INCIDENT_BACKEND = 'sqlite'
+$env:RESOLVEAI_LIVE_OLLAMA = '1'
+.venv\Scripts\python.exe -m resolveai.workflows.live_smoke --confirm-synthetic-live
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+```
+
+### Measured final offline results
+
+| Check | Actual result |
+|---|---|
+| Pre-change replay tests | 2 failed in 3.28 s: retained password rejection reproduced; representative lockout resolution failure lacked validation detail |
+| Targeted previous and new gateway/agent regression subset | 52 passed in 15.74 s |
+| Final new replay suite | 9 passed in 13.76 s |
+| Full offline regression (`.venv\Scripts\python.exe -m pytest -q --tb=short`) | **498 passed in 103.34 s**, zero failures, skips or errors |
+| Prior regression tests retained | 489 |
+| Mocked integrated replay matrix | 4/4, exit 0 |
+
+Matrix evidence: `.test-artifacts/phase06-latest-replay-bb0a74c6-2e41-4fbb-9e2f-550e4cb819b9/results.json`. Password CLOSED (5 requests, 4 tool calls, 1 remediation round, 1230 ms); account CLOSED (5 requests, 4 tool calls, 1 round, 2348 ms); disk CLOSED (4 requests, 3 tool calls, 1 round, 1830 ms); contradictory lockout ESCALATED / LOW_CONFIDENCE (1 request, 0 tool calls, 0 rounds, 420 ms). The first two closures use scripted corrected responses within existing limits. They do not revise the historical live 2/4. Git comparison against 95a4ea6 showed no changes to accepted data, frozen retrieval configuration or original smoke scripts. No live requests, dependency installations, commits or pushes occurred. **Offline correction/diagnostic enhancement verified; Phase 06 remains CONDITIONAL PASS, with the exact live resolution rejection and live requalification outstanding.**

@@ -9,6 +9,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
+from resolveai.agents.diagnostic_output import SyntheticDiagnostics
 from resolveai.config.settings import Settings
 from resolveai.models.domain import Identifier, Model, utc_now
 from resolveai.security.redaction import redact
@@ -42,8 +43,8 @@ class TransportFailure(RuntimeError):
 
 class SemanticFailure(TransportFailure):
     """A deterministic validation failure with application-authored feedback."""
-    def __init__(self, rule, feedback, *, retryable=False, details=None):
-        super().__init__(Failure.INVALID_OUTPUT, retryable, detail="semantic_validation")
+    def __init__(self, rule, feedback, *, retryable=False, details=None, code=Failure.INVALID_OUTPUT):
+        super().__init__(code, retryable, detail="semantic_validation")
         self.rule, self.feedback = rule, feedback
         self.details = details or []
 
@@ -258,6 +259,7 @@ class LLMGateway:
                 reserved = False
                 retryable = False
                 detail = "transport"
+                validation_metadata = None
                 attempt_start = perf_counter()
                 try:
                     self.budget.reserve_request()
@@ -286,8 +288,10 @@ class LLMGateway:
                     if security_check and security_check(json.dumps(parsed, ensure_ascii=False)):
                         raise TransportFailure(Failure.SECURITY_CONCERN)
                     if preflight:
+                        detail = "response_preflight"
                         preflight(parsed)
                     if bind_metadata:
+                        detail = "metadata_binding"
                         original_ids = parsed.get("evidence_ids") if isinstance(parsed, dict) else None
                         original_count = len(original_ids) if isinstance(original_ids, list) else None
                         parsed = bind_metadata(parsed)
@@ -310,28 +314,40 @@ class LLMGateway:
                 except (ValidationError, ValueError) as exc:
                     output = None
                     error, retryable = Failure.INVALID_OUTPUT, True
+                    validation_metadata = SyntheticDiagnostics.validation_metadata(detail, exc, schema)
+                    feedback = "Correct these schema or JSON errors: " + json.dumps(validation_metadata, ensure_ascii=True)[:1600]
                     if diagnostic:
                         diagnostic.validation(detail, exc, schema)
                 except SemanticFailure as exc:
                     output = None
                     error, retryable = exc.code, exc.transient
                     detail, feedback = exc.detail, exc.feedback
+                    validation_metadata = {"stage": detail, "rule": exc.rule, "details": exc.details[:8]}
                     if diagnostic:
                         diagnostic.semantic(request.template_id, [exc.rule], retryable=retryable, details=exc.details)
                 except TransportFailure as exc:
                     output = None
                     error, retryable = exc.code, exc.transient
                     detail = exc.detail or "transport_or_budget"
+                    safe_transport_details = {"non_text_stream_chunk", "stream_size_limit", "response_type_or_size",
+                                              "http_request_rejected", "http_response_error"}
+                    validation_metadata = {"stage": "transport_or_budget",
+                        "reason": detail if detail in safe_transport_details else exc.code.value}
+                    if type(exc.http_status) is int and 100 <= exc.http_status <= 599:
+                        validation_metadata["http_status"] = exc.http_status
                     if diagnostic and exc.http_status is not None:
                         diagnostic.event("http_failure", status=exc.http_status, stage=detail)
                 except TimeoutError:
                     error, retryable = Failure.TIMEOUT, True
+                    validation_metadata = {"stage": "transport", "reason": "TIMEOUT"}
                 except ConnectionError:
                     error, retryable = Failure.CONNECTION, True
+                    validation_metadata = {"stage": "transport", "reason": "CONNECTION"}
                 except Exception:
                     output = None
                     error = Failure.MODEL_UNAVAILABLE
-                self._log(request, attempts if reserved else None, error, attempt_start)
+                    validation_metadata = {"stage": "transport_or_validation", "reason": "MODEL_UNAVAILABLE"}
+                self._log(request, attempts if reserved else None, error, attempt_start, validation_metadata)
                 if diagnostic:
                     if error is None:
                         reason = "success"
@@ -349,9 +365,9 @@ class LLMGateway:
         return LLMResponse(model=self.settings.ollama_model, output=output, error=error, attempts=attempts,
                            duration_ms=int((perf_counter()-started)*1000))
 
-    def _log(self, request, attempts, error, started):
+    def _log(self, request, attempts, error, started, validation_metadata=None):
         self.logger.info(json.dumps({"timestamp": utc_now().isoformat(), "event_type": "llm_attempt" if attempts is not None else "llm_budget_rejection",
             "ticket_id": request.ticket_id, "workflow_id": request.workflow_id, "correlation_id": request.correlation_id,
             "template": request.template_id, "version": request.template_version, "model": self.settings.ollama_model,
             "attempt": attempts, "validation": "passed" if error is None else "failed",
-            "retry_reason": error, "budget": self.budget.snapshot(), "duration_ms": int((perf_counter()-started)*1000)}))
+            "retry_reason": error, "decision_summary": json.dumps(validation_metadata, ensure_ascii=True)[:3000] if validation_metadata else "llm_attempt" if attempts is not None else "llm_budget_rejection", "budget": self.budget.snapshot(), "duration_ms": int((perf_counter()-started)*1000)}))
