@@ -10,6 +10,7 @@ from pydantic import Field, ValidationError
 from resolveai.models.domain import Category, Model, utc_now
 from resolveai.tools.contracts import DiagnosticResult, ToolStatus, OBSERVATION_SCHEMAS
 from resolveai.tools.registry import ToolRegistry
+from resolveai.agents.evidence_requirements import EvidenceRequirement, requirements_for, classify_concerns
 
 RULE_VERSION = "diagnostic-evidence-v1"
 
@@ -40,6 +41,7 @@ class Agreement(StrEnum):
     AGREES = "agrees"
     DISAGREES = "disagrees"
     MODEL_CONCERN = "model_concern"
+    DOWNSTREAM_CONCERN = "downstream_concern"
     OBJECTIVE_INSUFFICIENT = "objective_insufficient"
     UNASSESSED = "unassessed_model_hypothesis"
 
@@ -48,12 +50,15 @@ class EvidenceAssessment(Model):
     rule_version: Literal["diagnostic-evidence-v1"] = RULE_VERSION
     category: Category
     status: EvidenceStatus
+    finding_scope: Literal["technical_condition", "probable_cause", "unresolved"] = "unresolved"
+    root_cause_confirmed: Literal[False] = False
     reason_codes: list[str]
     required_evidence: list[str]
     observed_evidence_ids: list[str] = Field(default_factory=list)
     observed_fields: list[str] = Field(default_factory=list)
     missing_mandatory_fields: list[str] = Field(default_factory=list)
     supported_hypotheses: list[Hypothesis] = Field(default_factory=list)
+    stage_requirements: list[EvidenceRequirement] = Field(default_factory=list)
 
 
 SUPPORTING_TOOL = {
@@ -84,9 +89,10 @@ def assess_evidence(category: Category, observations: Sequence[DiagnosticResult]
     seen, by_tool, refs, fields = {}, {}, [], []
 
     def result(status, reason, *, missing=(), hypotheses=()):
-        return EvidenceAssessment(category=category, status=status, reason_codes=[reason], required_evidence=required,
+        return EvidenceAssessment(category=category, status=status, finding_scope="technical_condition" if status == EvidenceStatus.CONFIRMED else "probable_cause" if status == EvidenceStatus.PROBABLE else "unresolved",
+            reason_codes=[reason], required_evidence=required,
             observed_evidence_ids=refs, observed_fields=sorted(set(fields)), missing_mandatory_fields=list(missing),
-            supported_hypotheses=list(hypotheses))
+            supported_hypotheses=list(hypotheses), stage_requirements=requirements_for(category))
 
     if category not in REQUIRED:
         return result(EvidenceStatus.UNSUPPORTED, "unsupported_category")
@@ -144,6 +150,8 @@ def assess_evidence(category: Category, observations: Sequence[DiagnosticResult]
     if values is None:
         return result(EvidenceStatus.INSUFFICIENT, "required_tool_missing", missing=required)
     if category == Category.PASSWORD_RESET:
+        if values.get("enabled") is None:
+            return result(EvidenceStatus.INSUFFICIENT, "account_enabled_unknown", missing=["check_account_status.enabled"])
         if values["auth_ok"] or values["locked"] or not values["enabled"]:
             return contradicted("password_failure_not_supported")
         clauses = re.split(r"[.!?]", reported_text)
@@ -172,7 +180,8 @@ def assess_evidence(category: Category, observations: Sequence[DiagnosticResult]
 
 
 def model_agreement(assessment, diagnosis):
-    if diagnosis.contradictory or diagnosis.missing_information or diagnosis.missing_evidence_fields:
+    concerns = classify_concerns(diagnosis, assessment.category)
+    if diagnosis.contradictory or any(item.blocking for item in concerns):
         return Agreement.MODEL_CONCERN
     if assessment.status not in (EvidenceStatus.CONFIRMED, EvidenceStatus.PROBABLE):
         return Agreement.OBJECTIVE_INSUFFICIENT
@@ -180,6 +189,8 @@ def model_agreement(assessment, diagnosis):
         return Agreement.UNASSESSED
     if diagnosis.hypothesis_code not in assessment.supported_hypotheses:
         return Agreement.DISAGREES
+    if any(item.source != "optional_follow_up" for item in concerns):
+        return Agreement.DOWNSTREAM_CONCERN
     return Agreement.AGREES
 
 
@@ -187,6 +198,8 @@ def safe_missing_fields(diagnosis, assessment):
     """Expose only recognised field names and counts; free text stays masked."""
     allowed = set(assessment.required_evidence + assessment.observed_fields + assessment.missing_mandatory_fields)
     allowed.update(field.split(".")[-1] for field in tuple(allowed))
+    allowed.update(item.field for item in assessment.stage_requirements)
+    allowed.update(item.field.split(".")[-1] for item in assessment.stage_requirements)
     allowed.add("other")
     items = diagnosis.missing_evidence_fields + diagnosis.missing_information
     return {"fields": sorted({item for item in items if item in allowed}),

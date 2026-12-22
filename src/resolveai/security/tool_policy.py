@@ -31,6 +31,8 @@ def current_diagnostics(connection, action, target):
                 or result.target_version != target.version or result.correlation_id != action.correlation_id
                 or not utc_now()-timedelta(minutes=5) <= result.observed_at <= utc_now()):
             raise Denied("Invalid or stale diagnostic")
+        if result.tool_id in found and found[result.tool_id].observations != result.observations:
+            raise Denied("Conflicting trusted diagnostics")
         found[result.tool_id] = result
     return found
 
@@ -78,6 +80,12 @@ def evaluate_policy(connection, action, actor, approval=None):
         found = current_diagnostics(connection, action, target)
         if not set(required_diagnostics(action.tool_id, target.type)) <= set(found):
             return decision(Decision.DENY, "INSUFFICIENT_DIAGNOSTIC_EVIDENCE")
+        if action.tool_id in ("initiate_password_reset", "unlock_eligible_account"):
+            account = found["check_account_status"].observations
+            if (account.get("privileged") is not False or account.get("enabled") is not True
+                    or account.get("identity_verified") is not True
+                    or (action.tool_id == "initiate_password_reset" and account.get("reset_complete") is not False)):
+                return decision(Decision.DENY, "INSUFFICIENT_AUTHORISATION_EVIDENCE")
         risk = Risk.HIGH if (target.criticality == "critical" or private.shared or
                             incident.severity in (Severity.S1, Severity.S2) or incident.priority in (Priority.P1, Priority.P2)) else definition.risk
         if approval is not None and (

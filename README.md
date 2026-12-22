@@ -198,3 +198,9 @@ Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
 ```
 
 Use `--mode sequential` for a separately authorised sequential qualification run. Both modes use synthetic fixtures and invoke no remediation execution. Live qualification remains pending.
+
+### Stage-aware evidence requirements
+
+The latest owner-reported live result at bb28b4c was 1/7 overall despite five positive objective assessments. Diagnostic V6 and the evidence-requirements-v1 registry separate technical diagnosis from authorisation and fresh verification requirements. Known later-stage concerns remain explicit in individual-agent results and do not automatically invalidate a technical finding. Unknown mandatory concerns stay blocking. Unknown privilege evidence prohibits account remediation; password reset still requires a known incomplete reset beforehand and fresh successful reset/authentication afterward.
+
+Component and sequential qualification now distinguish catalogue membership, scoped/parameter-valid plan contracts, complete mode-specific plan acceptance, strict negative correctness and safe negative rejection. The exact live commands above remain applicable. See ARCHITECTURE.md and the Phase 05 verification report for mapping and offline evidence.

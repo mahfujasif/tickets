@@ -11,6 +11,7 @@ from resolveai.agents.individual import (diagnosis_error, suspicious, CONFIDENCE
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION
 from resolveai.agents.references import observation_catalogue, article_catalogue, bind_reference_metadata
 from resolveai.agents.evidence_assessment import assess_evidence, model_agreement, safe_missing_fields, EvidenceStatus
+from resolveai.agents.evidence_requirements import classify_concerns, unresolved_authorisation, EvidenceStage
 from resolveai.config.settings import load_settings
 from resolveai.models.domain import Category, KnowledgeArticle, Risk, utc_now
 from resolveai.rag.models import Evidence
@@ -99,10 +100,12 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
         diagnostic.event("configuration", retries=settings.llm_max_retries, request_budget=settings.max_llm_requests, timeout=settings.llm_timeout)
     stopped = False
     safe_terminal = False
+    downstream_concerns = []
+    stop_reason = "prerequisite_failed"
     for prompt, schema, payload, allowed_tools, semantic in checks:
         if stopped:
             if diagnostic:
-                diagnostic.event("stage_result", stage=prompt.id, passed=False, skipped=True, attempts=0, duration_ms=0, error=None, reason="prerequisite_failed")
+                diagnostic.event("stage_result", stage=prompt.id, passed=False, skipped=True, attempts=0, duration_ms=0, error=None, reason=stop_reason)
             continue
         trusted = active_observations if schema in (Diagnosis, ResolutionDraft) else []
         if schema in (Diagnosis, ResolutionDraft):
@@ -112,11 +115,24 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                 payload["objective_assessment"] = objective.model_dump(mode="json")
                 semantic = lambda output: validate_diagnosis_output(output, trusted)
             else:
+                payload["downstream_requirements"] = [item.model_dump(mode="json") for item in downstream_concerns]
                 semantic = lambda output: validate_resolution_output(output, remediations, "SYN-target", category, trusted, {("KB-demo", 1)})
         cited = {("KB-demo", 1)} if schema == ResolutionDraft else set()
+        plan_metrics = {}
+        def preflight(data):
+            if schema == DiagnosticPlan and isinstance(data, dict) and isinstance(data.get("tools"), list):
+                choices = data["tools"]
+                if choices and all(isinstance(choice, dict) for choice in choices):
+                    ids = {tool.id for tool in allowed_tools}
+                    plan_metrics["catalogue_membership_valid"] = all(isinstance(choice.get("tool_id"), str) and choice["tool_id"] in ids for choice in choices)
+                    plan_metrics["target_association_valid"] = all(choice.get("target_id") in (None, "SYN-target") for choice in choices)
+                    plan_metrics["parameter_contract_valid"] = all(choice.get("parameters", {}) == {} for choice in choices)
+                    plan_metrics["membership_source"] = "last_parsed_candidate"
+                    plan_metrics["membership_source"] = "last_parsed_candidate"
+            response_preflight(data, schema, allowed_tools, "SYN-target")
         result = gateway.generate(smoke_request(prompt, payload), schema, semantic=semantic,
             wire_schema=model_schema(schema, allowed_tools, "SYN-target", observations=trusted, cited=cited, category=category), security_check=suspicious,
-            preflight=lambda data: response_preflight(data, schema, allowed_tools, "SYN-target"),
+            preflight=preflight,
             bind_metadata=lambda data: bind_reference_metadata(data, schema, trusted, cited, allowed_tools, category,
                 scope=("SYN-ticket", "SYN-target", "SYN-live-smoke", 0)))
         error = result.error
@@ -125,6 +141,7 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
         assessment = None
         early_uncertainty = False
         strict_plan_passed = None
+        model_contradiction = None
         if error is None:
             try:
                 output = schema.model_validate(result.output)
@@ -144,6 +161,9 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                 elif schema == DiagnosticPlan:
                     tool_selection_valid = True  # scoped gateway validation already succeeded
                     chosen = list(dict.fromkeys(choice.tool_id for choice in output.tools))
+                    plan_metrics = {"catalogue_membership_valid": True, "target_association_valid": True, "parameter_contract_valid": True,
+                        "duplicate_requests": len(output.tools)-len(chosen), "required_tool_selected": case.diagnostic_tool in chosen,
+                        "membership_source": "validated_final_plan"}
                     strict_plan_passed = all(name == case.diagnostic_tool for name in chosen)
                     if sequential:
                         if case.diagnostic_tool not in chosen or any(name not in fixture_observations for name in chosen):
@@ -156,9 +176,13 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                     selected = [item for item in trusted if item.result_id in output.evidence_ids]
                     assessment = assessment_for(selected)
                     agreement = model_agreement(assessment, output)
+                    downstream_concerns = classify_concerns(output, category, selected)
+                    model_contradiction = output.contradictory
                     error = diagnosis_error(output, trusted, assessment)
                     if error:
                         rules.append("diagnosis_" + error.value.lower())
+                        if output.contradictory and assessment.status == EvidenceStatus.INSUFFICIENT:
+                            rules.append("model_contradiction_not_objectively_established")
                         if not output.evidence_ids or not set(output.evidence_ids) <= {item.result_id for item in trusted}:
                             rules.append("diagnostic_references")
                         by_id = {item.result_id: item.observations for item in trusted}
@@ -175,6 +199,9 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                         rules.append("verification_tools")
                     if [(item.article_id, item.version) for item in output.article_references] != [("KB-demo", 1)]:
                         rules.append("article_references")
+                    if sequential and (unresolved_authorisation(downstream_concerns, [item for item in trusted if item.result_id in output.evidence_ids])
+                            or any(EvidenceStage.VERIFICATION in item.requirement.stages and item.requirement.field.split(".")[0] not in output.verification_tools for item in downstream_concerns)):
+                        rules.append("downstream_requirements_unresolved")
                     if output.action:
                         parameters = registry.validate_parameters(output.action.tool_id, output.action.parameters)
                         if case.category == Category.DISK and output.action.tool_id == case.remediation_tool:
@@ -198,32 +225,41 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                         below_confidence_floor=result.output["confidence"] < CONFIDENCE_FLOOR)
                 if assessment is not None:
                     diagnostic.event("evidence_assessment", status=assessment.status, reason_codes=assessment.reason_codes,
-                        agreement=agreement, missing=safe_missing_fields(output, assessment), mandatory_fields=assessment.missing_mandatory_fields)
+                        agreement=agreement, missing=safe_missing_fields(output, assessment), mandatory_fields=assessment.missing_mandatory_fields,
+                        concerns=[item.model_dump(mode="json") for item in downstream_concerns], model_contradiction=model_contradiction)
                 diagnostic.semantic(prompt.id, rules)
         expected_rejection = (schema == Diagnosis and case.expected_diagnosis_error is not None
                               and result.error is None and error == case.expected_diagnosis_error
                               and rules == ["diagnosis_" + error.value.lower()])
         valid = expected_rejection if schema == Diagnosis and case.expected_diagnosis_error is not None else error is None
         component_valid = strict_plan_passed if strict_plan_passed is not None else valid
+        safe_diagnostic_rejection = (schema == Diagnosis and case.expected_diagnosis_error is not None and result.error is None
+            and assessment is not None and assessment.status in (EvidenceStatus.INSUFFICIENT, EvidenceStatus.CONTRADICTORY)
+            and error in (Failure.INSUFFICIENT_INFORMATION, Failure.CONTRADICTORY_EVIDENCE, Failure.LOW_CONFIDENCE))
         if sequential and case.expected_diagnosis_error is not None and schema == TriageOutput and early_uncertainty:
             valid = True
             error = (Failure.UNSUPPORTED if output.category == Category.UNKNOWN else Failure.CONTRADICTORY_EVIDENCE if output.contradictory
                      else Failure.INSUFFICIENT_INFORMATION if output.missing_information or not output.symptoms else Failure.LOW_CONFIDENCE)
             safe_terminal = True
             stopped = True
-        elif (sequential and case.expected_diagnosis_error is not None and schema == Diagnosis and result.error is None
-              and assessment is not None and assessment.status in (EvidenceStatus.INSUFFICIENT, EvidenceStatus.CONTRADICTORY)
-              and error in (Failure.INSUFFICIENT_INFORMATION, Failure.CONTRADICTORY_EVIDENCE, Failure.LOW_CONFIDENCE)):
+        elif sequential and safe_diagnostic_rejection:
             valid = True
             safe_terminal = True
             stopped = True
         elif sequential and (not valid or expected_rejection):
             stopped = True
             safe_terminal = True
+        elif sequential and schema == Diagnosis and unresolved_authorisation(downstream_concerns, trusted):
+            stopped = True
+            safe_terminal = True
+            stop_reason = "authorisation_requirements_unresolved"
+            passed = False
         if diagnostic:
             diagnostic.event("stage_result", stage=prompt.id, passed=valid, component_passed=component_valid, attempts=result.attempts,
                              duration_ms=result.duration_ms, error=error, tool_selection_valid=tool_selection_valid if tool_selection_valid is not None else False if schema == DiagnosticPlan else None,
-                             assessment_status=assessment.status if assessment else None, agreement=agreement, safe_terminal=safe_terminal)
+                             assessment_status=assessment.status if assessment else None, agreement=agreement, safe_terminal=safe_terminal,
+                             model_contradiction=model_contradiction, safe_diagnostic_rejection=safe_diagnostic_rejection if schema == Diagnosis else None, plan_contract_valid=result.error is None if schema == DiagnosticPlan else None,
+                             complete_plan_accepted=valid if schema == DiagnosticPlan else None, **plan_metrics)
             if not valid and diagnostic.first_production_failure is None:
                 diagnostic.first_production_failure = prompt.id
         passed &= report(prompt.id, result, valid, error)

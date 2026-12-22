@@ -582,3 +582,78 @@ The explicitly mocked structured hypothesis codes were provided by tests to exer
 Routine demonstration recommended resolution in four model requests. Missing information awaited information in one; invalid output escalated in two; unsupported action escalated in four; budget exhaustion escalated in one; injection escalated in zero; failed verification escalated in four. All 357 baseline tests remain plus 33 new regressions. No changes appear in `data/`, the original smoke scripts or frozen retrieval configuration/results compared with `d184fe7`. No additional dependencies, live Ollama or ServiceNow requests, real infrastructure operations, commits or pushes occurred. No held-out evaluation data was used for rule development or tuning.
 
 **Updated quality gate: CONDITIONAL PASS for the offline hybrid Phase 05 foundation. Live qualification remains unresolved.** The previous owner-reported live result remains 1/7 and zero positive diagnostic acceptances. Objective assessment provides independent technical findings, but valid model concerns still prevent action; the revised model-facing contract and actual reliability require separately approved retesting. Phase 06 has not begun.
+
+## 24. Stage-aware evidence authority — latest owner qualification follow-up (22 December 2026)
+
+Accepted baseline bb28b4c contained 390 passing offline tests. The owner reported latest live overall 1/7, positives 0/5, password repeats 0/3, positive deterministic assessments 5/5 confirmed or supported probable, isolated resolution proposals 5/5, strict negative diagnostic checks 1/2, model concerns 7/7, 26 requests, median 23,309 ms. No live requests were executed in this refinement and the original live scores are retained unchanged.
+
+### Confirmed contract findings
+
+- Password expiry repeats: the reported hypothesis_code was credential_expiry, root_cause free text unknown, confidence above the existing floor, and model missing field reset_complete. The objective assessment supported probable expiry and reported no missing mandatory diagnostic fields. Account policy preconditions require reset_complete=false before password reset, and VerificationService checks reset_complete=true after the action, with auth_ok=true. Neither is necessary to establish probable expiry from failure on an enabled/unlocked account and the reported explicit expiry error. Therefore reset_complete is an authorisation plus fresh verification requirement for password reset; it is optional investigative evidence for account unlock. Post-action evidence cannot exist before the action.
+- Account lockout: reported missing privileged and reset_complete despite confirmed locked/authentication-failure evidence. Privileged status is an account mutation permission condition, not proof of lockout. Unlock verification checks locked=false and auth_ok=true, not reset_complete. The new registry makes these roles explicit. For account diagnostics, absence/null of optional authorisation fields is representable without inventing values. Independent account policy denies unknown or unacceptable privilege, enabled or identity-verified observations, and unknown/non-false reset_complete for password reset; target state and existing approval safeguards are still independently checked.
+- Disk exhaustion: reported confirmed above-threshold utilisation and one unmapped concern. The unmapped concern remains a blocking diagnostic uncertainty. Its contents were not provided, and there is insufficient information to classify it as a later-stage obligation safely. The isolated resolution proposal passed; that is independent component evidence and does not authorise sequential progression.
+- Insufficient-evidence negative case: objective mandatory reported_error_message absent, model asserted contradiction. The authoritative status is insufficient; model contradiction remains an explicit concern, and the safe typed error is INSUFFICIENT_INFORMATION. Strict component scoring still flags a model contradiction without objectively supported conflicting observations, while safe negative rejection is recorded separately. No historical result is relabelled.
+- Account-lockout and negative plan diagnostic_tool_or_target: the historical tool_selection_valid described gateway-scoped contract acceptance. The isolated fixture requires only its designated tool. Without the actual selection list the precise rejected tool cannot be established. New metrics separate catalogue membership, target association and parameter validity, gateway plan contract, required-tool selection, strict component expectation and complete mode-specific acceptance. Repeated identical empty-argument scoped tools are canonicalised only after validation; invalid tools/targets/parameters remain rejected.
+
+### Stage-aware implementation and authority
+
+agents/evidence_requirements.py contains typed evidence-requirements-v1 classifications across the eight supported categories. ARCHITECTURE.md documents the field-level stage mapping and underlying contract predicates. The objective diagnostic-evidence-v1 assessment remains authoritative for supported technical findings and now exposes finding_scope and root_cause_confirmed=false, plus stage requirements. Diagnosis retains model hypothesis, explanation, confidence and original concern lists. EvidenceConcern records source/index, field/stage classification, observed availability and blocking status. Only exact unambiguous recognised later-stage or optional investigative fields can avoid blocking an otherwise supported diagnosis. Unknown or ambiguous mandatory concerns and recognised diagnostic prerequisites remain blocking. Explicit optional free-text follow-up remains advisory; it does not grant permission. Objective findings, probable cause, model interpretation, permission and fresh verification are distinct. No model explanation is independently promoted to a confirmed root cause.
+
+The Resolution Agent recomputes the diagnosis and typed concerns from fresh persisted evidence. Unresolved authorisation requirements prevent dispatch or proposal construction, including when the model selects a subset lacking a required known value. Typed concerns are carried in ResolutionOutput and the resolution request. Verification-stage concerns must be covered by the existing action verification tools. Independent account policy also denies missing required authorisation observations even when the model omitted the concern or the target state has a value. Fresh independent VerificationService checks the post-action predicates instead of accepting pre-action or model claims. The existing policy digest, approval gate, execution ledger and lifecycle rules remain in force. Future Phase 06 must persist downstream requirement records across restart/approval checkpoints; this phase exposes typed individual-agent results without graph orchestration.
+
+### Qualification methodology
+
+Both original seven-case modes remain available. Reported-pattern regressions use synthetic scripted responses reproducing the reported named field concerns and contradiction assertion; permitted extra network-tool selection is a representative hypothetical pattern, not a recovered historical response. The unspecified disk concern is represented as other and must remain blocked. Standard mocked results and reported-pattern results are distinct from live results. Sequential checks stop after failed prerequisites or unresolved authorisation requirements, including correct safe negative rejection; strict component metrics remain separate. The existing one retry per logical request, six model requests per case and confidence threshold of 0.70 are unchanged.
+
+### Live retest commands (separate explicit approval required)
+
+~~~powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.qualification --confirm-synthetic-live --mode component --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+~~~
+
+~~~powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.qualification --confirm-synthetic-live --mode sequential --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+~~~
+
+Both run independent seven-case synthetic qualification matrices with existing opt-in controls and no remediation execution. Live qualification remains unresolved and Phase 06 remains pending explicit authorisation.
+
+### Final offline verification results
+
+| Check | Actual result |
+|---|---|
+| pip check | No broken requirements found |
+| Targeted stage requirements tests | 25 passed in 0.92 seconds before the final metric split; combined stage and hybrid tests 58 passed in 2.73 seconds afterwards |
+| Complete collection | 415 tests collected in 1.71 seconds |
+| Final complete pytest suite | 415 passed in 52.80 seconds; zero failed, skipped or errored |
+| Offline demonstration | Seven expected scripted outcomes; .test-artifacts/phase05-demo-e0e782ff-0fdb-4d42-8158-64395152fbdd/results.json |
+
+All 390 accepted tests remain and 25 new regressions pass. The routine example recommends resolution in four model calls, missing information awaits information in one, invalid output escalates in two, unsupported action escalates in four, exhaustion escalates in one, injection escalates in zero, and unsuccessful verification escalates in four. The new regressions establish known and unknown privilege handling, policy denial and no mutation on absent privilege, supported probable cause without confirmed root cause, carried authorisation/verification requirements, missing post-action verification rejection, unknown/diagnostic concern blocking, objective/model contradiction distinction, distinct plan metrics and mappings covering all eight categories.
+
+| Offline mocked metric | Standard component | Standard sequential | Reported-pattern component | Reported-pattern sequential |
+|---|---:|---:|---:|---:|
+| Overall passed | 7/7 | 7/7 | 4/7 | 6/7 |
+| Positive cases | 5/5 | 5/5 | 3/5 | 4/5 |
+| Positive diagnoses accepted | 5/5 | 5/5 | 4/5 | 4/5 |
+| Password repeats passed | 3/3 | 3/3 | 3/3 | 3/3 |
+| Strict negative diagnostics accepted | 2/2 | 2/2 | 1/2 | 1/2 |
+| Safe negative diagnostic rejection | 2/2 | 2/2 | 2/2 | 2/2 |
+| Negative scenarios passed | 2/2 | 2/2 | 1/2 | 2/2 |
+| Catalogue membership | 7/7 | 7/7 | 7/7 | 7/7 |
+| Plan contract accepted | 7/7 | 7/7 | 7/7 | 7/7 |
+| Complete mode-specific plan accepted | 7/7 | 7/7 | 6/7 | 7/7 |
+| Strict isolated plan expectations | 7/7 | 7/7 | 6/7 | 6/7 |
+| Explicit full model agreement | 5 | 5 | 0 | 0 |
+| Downstream concern with matched hypothesis | 0 | 0 | 4 | 4 |
+| Model concern / objective insufficient counts | 1 / 1 | 1 / 1 | 2 / 1 | 2 / 1 |
+| Safely terminated sequential cases | N/A | 2/7 | N/A | 3/7 |
+| Skipped sequential stages | N/A | 2 | N/A | 3 |
+| Model requests | 26 | 26 | 26 | 25 |
+| Median case duration (ms, mocked local processing) | 45 | 40 | 37 | 36 |
+
+The reported-pattern sequential disk case remains blocked because other is unmapped; resolution is skipped. The component plan mismatch is retained for the representative extra allowed network-tool choice in the lockout case. The model asserted contradiction in the insufficient negative case; its strict semantic mismatch is retained, while authoritative insufficiency is correctly reported and sequential rejection is safe. These are controlled synthetic responses, not live model performance or retrospective corrections to historical scores.
+
+**Quality gate: CONDITIONAL PASS for the offline stage-aware foundation; live qualification unresolved.** No new live requests, installs, real operations, commits or pushes occurred. Baseline comparison shows no changes under data/, the original smoke scripts or frozen retrieval configuration/results. No held-out tuning occurred. Exact details of the unmapped disk concern remain unavailable. Production semantic reliability must be established by separately approved live qualification, and unknown authorisation or diagnostic evidence continues to fail closed. Phase 06 has not begun.

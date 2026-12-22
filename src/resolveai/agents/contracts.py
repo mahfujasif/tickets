@@ -8,6 +8,7 @@ from resolveai.rag.models import RetrievalResponse
 from resolveai.tools.contracts import DiagnosticResult, PolicyDecision, ProposedAction, VerificationResult
 from resolveai.agents.gateway import Failure
 from resolveai.agents.evidence_assessment import EvidenceAssessment, Hypothesis, Agreement
+from resolveai.agents.evidence_requirements import EvidenceConcern
 
 Brief = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 Confidence = Annotated[float, Field(strict=True, ge=0, le=1)]
@@ -85,6 +86,7 @@ class DiagnosticOutput(Model):
     diagnosis: Diagnosis | None = None
     assessment: EvidenceAssessment | None = None
     agreement: Agreement | None = None
+    concerns: list[EvidenceConcern] = Field(default_factory=list)
 
 
 class Citation(Model):
@@ -105,6 +107,7 @@ class ResolutionDraft(Model):
 
 
 class ResolutionOutput(Model):
+    concerns: list[EvidenceConcern] = Field(default_factory=list)
     proposal: ProposedAction
     draft: ResolutionDraft
     policy: PolicyDecision

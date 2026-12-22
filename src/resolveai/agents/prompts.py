@@ -30,20 +30,20 @@ DIAGNOSTIC_PLAN = Prompt("diagnostic-plan", 2, "Select at most four distinct rel
     "The target is bound by the application; omit target_id or use the supplied target. Every diagnostic takes an empty parameters object {}. "
     'Example tool choice: {"tool_id":"check_network_connectivity","parameters":{}}. Copy argument VALUES only; never copy schema metadata. '
     "Do not propose mutation."+BASE)
-DIAGNOSIS = Prompt("diagnostic-interpretation", 5, "Interpret actual observations. Select support from evidence_catalogue: copy evidence_id and field exactly. "
+DIAGNOSIS = Prompt("diagnostic-interpretation", 6, "Interpret actual observations. Select support from evidence_catalogue: copy evidence_id and field exactly. "
     "Each support item contains evidence_id and field from the same catalogue row. Omit value and evidence_ids to let the application bind the persisted scalar and derive selected IDs. "
     "If supplied, these must exactly match the selected evidence and scalar values. Never invent IDs, fields, or values. "
     "Review objective_assessment as derived technical findings, then select your own hypothesis_code and supporting references. Use unknown when unsupported. Explain disagreement or unresolved concerns; never copy a finding as proof of a unique root cause. "
-    "List missing_evidence_fields using technical field names from the catalogue or objective assessment, or other for an unmapped concern. missing_information is only for facts whose absence prevents a credible probable diagnosis. Put useful but nonessential later checks, exact timestamps, history and remediation verification in optional_follow_up. "
+    "Read the objective_assessment stage_requirements. Report concerns using exact qualified technical field names in missing_evidence_fields. Diagnostic prerequisites affect this diagnosis; authorisation and post-remediation verification concerns are retained for later checks. Use other and missing_information for genuine unmapped concerns. Put nonessential investigative context in optional_follow_up. "
     "A reported explicit error and a compatible abnormal observation can support a probable cause; a generic symptom with ambiguous or contradictory observations may require more evidence. "
     "Do not claim that a reported cause was directly observed. Keep missing_information when an essential fact is genuinely absent, and report honest confidence and contradictions."+BASE)
 
-RESOLUTION = Prompt("resolution-proposal", 4, "Propose at most one eligible remediation from the supplied catalogue. "
+RESOLUTION = Prompt("resolution-proposal", 5, "Propose at most one eligible remediation from the supplied catalogue. "
     "Use its tool ID and actual argument values. Target is bound by the application; omit target_id or use supplied target. "
     'For a tool without arguments use "parameters":{}; for temporary cleanup omit max_bytes to let the application calculate the smallest safe amount from selected evidence, '
     "or supply an integer that is supported by evidence and limits. Never copy schema definitions. Select evidence_ids exactly from evidence_catalogue and article_references by article_id from article_catalogue. "
     "Omit article version when one trusted version is available; omit verification_tools to bind the required tools for the selected action. Any supplied metadata must match the catalogue. Give expected outcome, risk and preconditions. Use null action if unsupported or insufficient. "
-    "No proposed action authorises execution; only independent policy can permit it."+BASE)
+    "Inspect downstream_requirements when supplied. Never invent authorisation values or claim verification before execution. No proposed action authorises execution; only independent policy can permit it."+BASE)
 
 
 def request(prompt, context, evidence):

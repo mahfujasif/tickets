@@ -53,10 +53,10 @@ class CleanupParameters(Model):
 
 class AccountObservation(Model):
     locked: StrictBool
-    enabled: StrictBool
-    privileged: StrictBool
-    identity_verified: StrictBool
-    reset_complete: StrictBool
+    enabled: StrictBool | None = None
+    privileged: StrictBool | None = None
+    identity_verified: StrictBool | None = None
+    reset_complete: StrictBool | None = None
     auth_ok: StrictBool
 
 

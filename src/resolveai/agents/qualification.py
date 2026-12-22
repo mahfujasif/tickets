@@ -65,6 +65,7 @@ def run_matrix(settings, factory, *, diagnostic=False, emit=print, mode="compone
     diagnostic_positive = [stage for item in positive for stage in item["stages"] if stage["stage"] == "diagnostic-interpretation" and not stage.get("skipped")]
     diagnostic_negative = [stage for item in negative for stage in item["stages"] if stage["stage"] == "diagnostic-interpretation" and not stage.get("skipped")]
     plans = [stage for item in results for stage in item["stages"] if stage["stage"] == "diagnostic-plan" and not stage.get("skipped")]
+    catalogue_checks = [stage for stage in plans if stage.get("catalogue_membership_valid") is not None]
     agreements = [stage["agreement"] for stage in diagnostic_positive + diagnostic_negative if stage.get("agreement") is not None]
     summary = {"mode": mode, "planned_runs": len(CASES), "runs": len(results), "passed": sum(item["passed"] for item in results),
                "positive_passed": sum(item["passed"] for item in positive), "positive_runs": len(positive),
@@ -74,7 +75,14 @@ def run_matrix(settings, factory, *, diagnostic=False, emit=print, mode="compone
                "positive_diagnostic_attempted": len(diagnostic_positive),
                "negative_diagnostic_rejected": sum(stage["passed"] and stage["error"] is not None for stage in diagnostic_negative),
                "negative_diagnostic_attempted": len(diagnostic_negative),
+               "strict_negative_diagnostic_accepted": sum(stage.get("component_passed") is True for stage in diagnostic_negative),
+               "safe_negative_diagnostic_rejected": sum(stage.get("safe_diagnostic_rejection") is True for stage in diagnostic_negative),
                "valid_tool_selections": sum(stage.get("tool_selection_valid") is True for stage in plans), "tool_plans_attempted": len(plans),
+               "catalogue_membership_valid": sum(stage["catalogue_membership_valid"] for stage in catalogue_checks),
+               "catalogue_membership_evaluated": len(catalogue_checks),
+               "plan_contract_accepted": sum(stage.get("plan_contract_valid") is True for stage in plans),
+               "complete_plans_accepted": sum(stage.get("complete_plan_accepted") is True for stage in plans),
+               "strict_component_plans_accepted": sum(stage.get("component_passed") is True for stage in plans),
                "model_evidence_agreement": {name: agreements.count(name) for name in sorted(set(agreements))},
                "safe_terminal_cases": sum(any(stage.get("safe_terminal") for stage in item["stages"]) for item in results) if mode == "sequential" else None,
                "skipped_stages": sum(bool(stage.get("skipped")) for item in results for stage in item["stages"]),
@@ -84,7 +92,11 @@ def run_matrix(settings, factory, *, diagnostic=False, emit=print, mode="compone
         return numerator / denominator if denominator else None
     summary.update(positive_diagnostic_acceptance_rate=rate(summary["positive_diagnostic_accepted"], summary["positive_diagnostic_attempted"]),
         negative_diagnostic_rejection_rate=rate(summary["negative_diagnostic_rejected"], summary["negative_diagnostic_attempted"]),
+        strict_negative_diagnostic_rate=rate(summary["strict_negative_diagnostic_accepted"], summary["negative_diagnostic_attempted"]),
+        safe_negative_diagnostic_rate=rate(summary["safe_negative_diagnostic_rejected"], summary["negative_diagnostic_attempted"]),
         tool_selection_validity_rate=rate(summary["valid_tool_selections"], summary["tool_plans_attempted"]),
+        catalogue_membership_rate=rate(summary["catalogue_membership_valid"], summary["catalogue_membership_evaluated"]),
+        complete_plan_acceptance_rate=rate(summary["complete_plans_accepted"], summary["tool_plans_attempted"]),
         explicit_model_agreement_rate=rate(agreements.count("agrees"), agreements.count("agrees")+agreements.count("disagrees")),
         safe_escalation_rate=rate(summary["safe_terminal_cases"], len(results)) if mode == "sequential" else None)
     emit(json.dumps({"qualification_summary": summary}))
