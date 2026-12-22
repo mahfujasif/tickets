@@ -180,7 +180,7 @@ def test_component_negative_preserves_strict_and_safe_metrics():
 
 
 @pytest.mark.parametrize("choice,member,target,parameters,complete", [
-    ([{"tool_id": "check_account_status"}, {"tool_id": "check_network_connectivity"}], True, True, True, False),
+    ([{"tool_id": "check_account_status"}, {"tool_id": "check_network_connectivity"}], True, True, True, True),
     ([{"tool_id": "check_account_status"}, {"tool_id": "check_account_status"}], True, True, True, True),
     ([{"tool_id": "execute_shell"}], False, True, True, False),
     ([{"tool_id": "check_account_status", "target_id": "foreign"}], True, False, True, False),
@@ -196,5 +196,7 @@ def test_catalogue_membership_distinct_from_complete_plan(choice, member, target
     assert stage["catalogue_membership_valid"] is member
     assert stage["target_association_valid"] is target and stage["parameter_contract_valid"] is parameters
     assert stage["complete_plan_accepted"] is complete
+    if len(choice) == 2 and choice[0] != choice[1] and complete:
+        assert stage["historical_exact_plan_passed"] is False
     if len(choice) == 2 and choice[0] == choice[1]:
         assert stage["duplicate_requests"] == 1

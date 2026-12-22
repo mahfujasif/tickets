@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from resolveai.agents.contracts import Diagnosis, DiagnosticPlan, ResolutionDraft, TriageOutput
 from resolveai.agents.gateway import ExecutionBudget, Failure, LLMGateway, LLMRequest, OllamaTransport, TransportFailure
-from resolveai.agents.individual import (diagnosis_error, suspicious, CONFIDENCE_FLOOR, compact_tools,
+from resolveai.agents.individual import (diagnosis_error, diagnosis_support_details, suspicious, CONFIDENCE_FLOOR, compact_tools,
     model_schema, triage_payload, validate_triage_output, validate_choices, validate_diagnosis_output, validate_resolution_output, response_preflight)
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION
 from resolveai.agents.references import observation_catalogue, article_catalogue, bind_reference_metadata
@@ -75,10 +75,14 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
     def assessment_for(items):
         return assess_evidence(category, items, scope=scope, reported_text=case.title+" "+case.description)
     active_observations = [observation]
-    fixture_observations = {case.diagnostic_tool: observation, "check_network_connectivity": DiagnosticResult(
-        result_id="SYN-network", invocation_id="SYN-network-invocation", ticket_id="SYN-ticket", target_id="SYN-target",
-        correlation_id="SYN-live-smoke", tool_id="check_network_connectivity", target_version=0, status=ToolStatus.OK,
-        started_at=utc_now(), duration_ms=0, observations={"reachable": True, "latency_ms": 20})}
+    fixture_observations = {case.diagnostic_tool: observation}
+    # A network check is a relevant corroborative diagnostic in authentication incidents.
+    # A disk utilisation fixture does not provide a network-related diagnostic question.
+    if category in (Category.PASSWORD_RESET, Category.ACCOUNT_LOCKOUT):
+        fixture_observations["check_network_connectivity"] = DiagnosticResult(
+            result_id="SYN-network", invocation_id="SYN-network-invocation", ticket_id="SYN-ticket", target_id="SYN-target",
+            correlation_id="SYN-live-smoke", tool_id="check_network_connectivity", target_version=0, status=ToolStatus.OK,
+            started_at=utc_now(), duration_ms=0, observations={"reachable": True, "latency_ms": 20})
     diagnostics = [tool for tool in tools if not tool.mutating]
     remediations = [tool for tool in tools if tool.mutating]
     classified = {**incident, "category": category}
@@ -128,7 +132,6 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                     plan_metrics["target_association_valid"] = all(choice.get("target_id") in (None, "SYN-target") for choice in choices)
                     plan_metrics["parameter_contract_valid"] = all(choice.get("parameters", {}) == {} for choice in choices)
                     plan_metrics["membership_source"] = "last_parsed_candidate"
-                    plan_metrics["membership_source"] = "last_parsed_candidate"
             response_preflight(data, schema, allowed_tools, "SYN-target")
         result = gateway.generate(smoke_request(prompt, payload), schema, semantic=semantic,
             wire_schema=model_schema(schema, allowed_tools, "SYN-target", observations=trusted, cited=cited, category=category), security_check=suspicious,
@@ -165,13 +168,10 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                         "duplicate_requests": len(output.tools)-len(chosen), "required_tool_selected": case.diagnostic_tool in chosen,
                         "membership_source": "validated_final_plan"}
                     strict_plan_passed = all(name == case.diagnostic_tool for name in chosen)
-                    if sequential:
-                        if case.diagnostic_tool not in chosen or any(name not in fixture_observations for name in chosen):
-                            rules.append("required_diagnostic_or_fixture_unavailable")
-                        else:
-                            active_observations = [fixture_observations[name] for name in chosen]
-                    elif any(choice.tool_id != case.diagnostic_tool for choice in output.tools):
-                        rules.append("diagnostic_tool_or_target")
+                    if case.diagnostic_tool not in chosen or any(name not in fixture_observations for name in chosen):
+                        rules.append("required_diagnostic_or_fixture_unavailable")
+                    elif sequential:
+                        active_observations = [fixture_observations[name] for name in chosen]
                 elif schema == Diagnosis:
                     selected = [item for item in trusted if item.result_id in output.evidence_ids]
                     assessment = assessment_for(selected)
@@ -226,13 +226,14 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                 if assessment is not None:
                     diagnostic.event("evidence_assessment", status=assessment.status, reason_codes=assessment.reason_codes,
                         agreement=agreement, missing=safe_missing_fields(output, assessment), mandatory_fields=assessment.missing_mandatory_fields,
+                        support=diagnosis_support_details(output, trusted, assessment),
                         concerns=[item.model_dump(mode="json") for item in downstream_concerns], model_contradiction=model_contradiction)
                 diagnostic.semantic(prompt.id, rules)
         expected_rejection = (schema == Diagnosis and case.expected_diagnosis_error is not None
                               and result.error is None and error == case.expected_diagnosis_error
                               and rules == ["diagnosis_" + error.value.lower()])
         valid = expected_rejection if schema == Diagnosis and case.expected_diagnosis_error is not None else error is None
-        component_valid = strict_plan_passed if strict_plan_passed is not None else valid
+        component_valid = valid
         safe_diagnostic_rejection = (schema == Diagnosis and case.expected_diagnosis_error is not None and result.error is None
             and assessment is not None and assessment.status in (EvidenceStatus.INSUFFICIENT, EvidenceStatus.CONTRADICTORY)
             and error in (Failure.INSUFFICIENT_INFORMATION, Failure.CONTRADICTORY_EVIDENCE, Failure.LOW_CONFIDENCE))
@@ -259,7 +260,8 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
                              duration_ms=result.duration_ms, error=error, tool_selection_valid=tool_selection_valid if tool_selection_valid is not None else False if schema == DiagnosticPlan else None,
                              assessment_status=assessment.status if assessment else None, agreement=agreement, safe_terminal=safe_terminal,
                              model_contradiction=model_contradiction, safe_diagnostic_rejection=safe_diagnostic_rejection if schema == Diagnosis else None, plan_contract_valid=result.error is None if schema == DiagnosticPlan else None,
-                             complete_plan_accepted=valid if schema == DiagnosticPlan else None, **plan_metrics)
+                             complete_plan_accepted=valid if schema == DiagnosticPlan else None,
+                             historical_exact_plan_passed=strict_plan_passed, **plan_metrics)
             if not valid and diagnostic.first_production_failure is None:
                 diagnostic.first_production_failure = prompt.id
         passed &= report(prompt.id, result, valid, error)

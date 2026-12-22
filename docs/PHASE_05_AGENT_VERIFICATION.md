@@ -657,3 +657,84 @@ All 390 accepted tests remain and 25 new regressions pass. The routine example r
 The reported-pattern sequential disk case remains blocked because other is unmapped; resolution is skipped. The component plan mismatch is retained for the representative extra allowed network-tool choice in the lockout case. The model asserted contradiction in the insufficient negative case; its strict semantic mismatch is retained, while authoritative insufficiency is correctly reported and sequential rejection is safe. These are controlled synthetic responses, not live model performance or retrospective corrections to historical scores.
 
 **Quality gate: CONDITIONAL PASS for the offline stage-aware foundation; live qualification unresolved.** No new live requests, installs, real operations, commits or pushes occurred. Baseline comparison shows no changes under data/, the original smoke scripts or frozen retrieval configuration/results. No held-out tuning occurred. Exact details of the unmapped disk concern remain unavailable. Production semantic reliability must be established by separately approved live qualification, and unknown authorisation or diagnostic evidence continues to fail closed. Phase 06 has not begun.
+
+## 25. Prompt 06.8 — targeted validation defect investigation (22 December 2026)
+
+Accepted baseline 7e7f02e contained 415 passing offline tests. The owner reported latest live overall 2/7, positives 1/5, positive diagnostic acceptance 2/5, password repeats 0/3, resolution proposals 5/5, safe negative rejection 2/2, strict negative diagnostic acceptance 1/2, complete diagnostic plans 5/7, diagnostic plan contracts 7/7, 27 model requests, median case duration 21,296 ms and exit code 1. Disk exhaustion passed all component checks. These historical results are retained unchanged. No new live requests were made.
+
+### 25.1 Production validation defect — exact branch and reproduction
+
+All three reported password responses had supported_probable assessment, reported_expiry_and_auth_failure reason, credential_expiry root_cause and hypothesis_code, downstream_concern agreement, no deterministic mandatory missing fields, model_contradiction=false and above-floor confidence. The two reported network fields are optional_investigation and nonblocking for password reset.
+
+Source inspection of diagnosis_error in agents/individual.py established that exact evidence/citation validation returns INVALID_OUTPUT for invalid references or mismatched typed values, objective contradiction returns CONTRADICTORY_EVIDENCE only when the assessment is contradictory, and hypothesis disagreement can return CONTRADICTORY_EVIDENCE only for disagreement. Given the reported status and agreement, the remaining branch is:
+
+    abnormal_support = any(abnormal_field(...) for item in interpretation.support)
+    if interpretation.contradictory or not abnormal_support:
+        error = Failure.CONTRADICTORY_EVIDENCE
+
+This proves that the reported path must have failed abnormal_support under the reported flags. The actual live citation fields/values were not included in the owner summary; a precise historical citation cannot be asserted. Before modifying code, an offline reproducer constructed an exact citation to locked=false on the same trusted account observation with auth_ok=false and enabled=true, the reported hypothesis and two optional network concerns. Observed output: assessment supported_probable, agreement downstream_concern, blocking=false, abnormal_support=false, error CONTRADICTORY_EVIDENCE. The normal field was relevant corroboration of the actual deterministic expiry rule but was not itself abnormal. Neither enum handling nor free-text root-cause comparison caused the rejection.
+
+The narrow correction is corroborative_expiry_support in individual.py. It requires an explicit matching credential_expiry hypothesis, supported_probable objective assessment with the existing reported_expiry_and_auth_failure reason, a selected scoped assessment-backed account result with failed authentication, unlocked and enabled flags, and an exact citation to locked=false or enabled=true in that same result. Exact reference/type/value validation still occurs first. This acknowledges a normal predicate of the existing rule while retaining the full trusted abnormal observation required by the deterministic assessment. No abnormal citation is fabricated and objective status remains probable_cause with root_cause_confirmed=false.
+
+An irrelevant normal citation (privileged, identity_verified or reset_complete alone) still cannot establish support; absent relevant support now reports INSUFFICIENT_INFORMATION rather than declaring objective contradiction. All other categories retain the existing abnormal-citation requirement. Explicit model contradiction, supported-hypothesis disagreement, objective contradiction, insufficient/invalid/stale evidence, genuine diagnostic or unmapped concerns, low confidence and failed exact citation validation remain blocking. Legacy interpretation without an explicit matching hypothesis does not receive the corroborative exception. The Resolution Agent uses the same validator and rechecks persisted evidence and independent policy before any proposal; no execution permissions changed.
+
+Opt-in safe diagnostics now record the qualified cited field names, abnormal citation count and whether the narrow corroborative rule applies. They do not emit raw citation values or identifiers. This permits future live identification of the exact support predicate. No general prompt tuning or changes to evidence assessment, policy, approval, verification, budgets or model configuration were introduced.
+
+### 25.2 Qualification harness defect — exact-tool assertion
+
+The reported plan summaries establish that scoped gateway validation already succeeded, with catalogue membership, target association, parameter validity and required tool selection true. The component harness previously used:
+
+    elif any(choice.tool_id != case.diagnostic_tool for choice in output.tools):
+        rules.append("diagnostic_tool_or_target")
+
+Before editing, mocked account-lockout and insufficient-evidence cases each selected check_account_status and check_network_connectivity with empty parameters. Both reproduced the exact reported flags including duplicate_requests=0, plan_contract_valid=true, required_tool_selected=true, complete_plan_accepted=false, error INVALID_OUTPUT. The actual historical extra tool IDs were not captured, but the exact expected-tool branch explains the reported combination. Production allows both read-only tools for the trusted account category, so the issue was a qualification harness assertion, separate from the production diagnosis predicate.
+
+The corrected component and sequential plan acceptance require the primary diagnostic and available relevant synthetic fixture observations for every additional validated choice. The predefined network check is relevant optional corroboration for authentication incidents, so either mode accepts it alongside the required account tool. Network-only plans, unknown/prohibited tools, wrong targets, invalid parameters and irrelevant extra network checks in the disk utilisation fixture still fail. The component diagnosis continues using the independent baseline observation; sequential diagnosis receives only observations for the validated selected tools. No tool is silently substituted. Historical exact-primary-only matching is retained in historical_exact_plan_passed and the strict_component_plans_accepted metric, separate from corrected complete_plan_accepted and component_passed. The existing regression that asserted the historical complete-plan rejection now explicitly asserts corrected complete-plan acceptance and historical exact-plan failure. All baseline tests remain collected; no negative safety assertions were weakened.
+
+### 25.3 Verification
+
+| Check | Actual result |
+|---|---|
+| Dependency check | No broken requirements found |
+| New targeted test module | 20 passed in 0.59 s |
+| Combined targeted validation/hybrid/stage tests | 78 passed in 7.44 s |
+| Complete collection | 435 tests collected in 3.17 s |
+| Final complete offline suite | 435 passed in 61.60 s; zero failures, skips or errors |
+| Offline demonstration | Seven expected scripted outcomes; .test-artifacts/phase05-demo-109f419e-196b-43f7-b7ef-cd666081ee39/results.json |
+
+All 415 baseline tests remain and 20 new tests pass. Targeted coverage checks matching normal corroborative predicates, irrelevant normal citations, genuine objective contradiction, model contradiction/hypothesis disagreement, low confidence, unknown concern, insufficient evidence, incorrect typed citation, production and smoke path consistency, valid additional tools in both modes, missing required tools, prohibited/cross-target and irrelevant choices. The routine demo uses four model requests, missing information awaits information in one, invalid output escalates in two, unsupported action escalates in four, exhaustion escalates in one, injection escalates in zero, failed verification escalates in four.
+
+Both standard mocked qualification modes and reported-pattern modes were run offline. The reported-pattern script uses a representative locked=false citation and representative authorised extra network selection reproducing the baseline failures; these are inferred synthetic examples, not recovered live response content. It also includes a negative model contradiction assertion while objective evidence is insufficient, retaining strict semantic mismatch and separate safe rejection.
+
+| Offline mocked metric | Standard component | Standard sequential | Reported-pattern component | Reported-pattern sequential |
+|---|---:|---:|---:|---:|
+| Overall passed | 7/7 | 7/7 | 6/7 | 7/7 |
+| Positive scenarios | 5/5 | 5/5 | 5/5 | 5/5 |
+| Positive diagnoses accepted | 5/5 | 5/5 | 5/5 | 5/5 |
+| Password repeats | 3/3 | 3/3 | 3/3 | 3/3 |
+| Strict negative diagnoses accepted | 2/2 | 2/2 | 1/2 | 1/2 |
+| Safe negative diagnosis rejection | 2/2 | 2/2 | 2/2 | 2/2 |
+| Complete diagnostic plans accepted | 7/7 | 7/7 | 7/7 | 7/7 |
+| Plan contracts accepted | 7/7 | 7/7 | 7/7 | 7/7 |
+| Historical exact-plan expectation | 7/7 | 7/7 | 5/7 | 5/7 |
+| Sequential safe stops | N/A | 2/7 | N/A | 2/7 |
+| Skipped sequential resolution | N/A | 2 | N/A | 2 |
+| Requests | 26 | 26 | 26 | 26 |
+| Median local mocked case duration (ms) | 49 | 40 | 42 | 92 |
+| Exit code | 0 | 0 | 1 | 0 |
+
+The historical live 2/7 score remains the latest live result. The reported-pattern component strict negative mismatch is retained intentionally. No actual LLM reliability inference is made from these mocks. The latest live citation field names and extra selected tool IDs remain unavailable. If the live model cited only unrelated normal fields, the diagnostic gate will continue to reject insufficient support, and safe reporting will identify the predicate. No frozen dataset/retrieval changes, held-out tuning, installs, real infrastructure operations or live requests occurred. No commit or push. Phase 06 is pending.
+
+**Updated quality gate: CONDITIONAL PASS for the targeted offline implementation; live qualification pending separate authorisation.** The existing component and sequential qualification commands remain applicable:
+
+~~~powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.qualification --confirm-synthetic-live --mode component --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+~~~
+
+~~~powershell
+$env:RESOLVEAI_LIVE_OLLAMA = "1"
+.venv\Scripts\python.exe -m resolveai.agents.qualification --confirm-synthetic-live --mode sequential --diagnostic
+Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
+~~~

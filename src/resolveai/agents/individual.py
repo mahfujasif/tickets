@@ -387,6 +387,35 @@ def abnormal_field(field, value, observations=None):
             or (field == "cpu_percent" and isinstance(value, (int, float)) and value >= 80))
 
 
+def corroborative_expiry_support(interpretation, trusted, assessment):
+    """An exact normal account predicate can corroborate an independently supported expiry hypothesis."""
+    if (assessment is None or assessment.status != EvidenceStatus.PROBABLE
+            or interpretation.hypothesis_code != Hypothesis.CREDENTIAL_EXPIRY
+            or Hypothesis.CREDENTIAL_EXPIRY not in assessment.supported_hypotheses
+            or "reported_expiry_and_auth_failure" not in assessment.reason_codes):
+        return False
+    supported = {item.result_id for item in trusted
+                 if item.tool_id == "check_account_status"
+                 and item.result_id in assessment.observed_evidence_ids
+                 and item.result_id in interpretation.evidence_ids
+                 and item.observations.get("auth_ok") is False
+                 and item.observations.get("locked") is False
+                 and item.observations.get("enabled") is True}
+    return any(citation.evidence_id in supported and
+               ((citation.field == "locked" and citation.value is False)
+                or (citation.field == "enabled" and citation.value is True))
+               for citation in interpretation.support)
+
+
+def diagnosis_support_details(interpretation, trusted, assessment):
+    by_id = {item.result_id: item for item in trusted}
+    exact = [citation for citation in interpretation.support if citation.evidence_id in by_id
+             and citation.field in by_id[citation.evidence_id].observations]
+    return {"cited_fields": sorted({f"{by_id[item.evidence_id].tool_id}.{item.field}" for item in exact}),
+            "abnormal_citation_count": sum(abnormal_field(item.field, item.value, by_id[item.evidence_id].observations) for item in exact),
+            "corroborative_expiry_support": corroborative_expiry_support(interpretation, trusted, assessment)}
+
+
 def diagnosis_error(interpretation, trusted, assessment=None):
     valid_ids = {item.result_id for item in trusted}
     if (not interpretation.evidence_ids or not set(interpretation.evidence_ids) <= valid_ids
@@ -407,8 +436,12 @@ def diagnosis_error(interpretation, trusted, assessment=None):
     abnormal_support = any(abnormal_field(item.field, item.value, observations_by_id[item.evidence_id]) for item in interpretation.support)
     if assessment is not None and assessment.status == EvidenceStatus.INSUFFICIENT and (interpretation.contradictory or not abnormal_support):
         return Failure.INSUFFICIENT_INFORMATION
-    if interpretation.contradictory or not abnormal_support:
+    corroborative_support = corroborative_expiry_support(interpretation, trusted, assessment)
+    if interpretation.contradictory or (assessment is not None and interpretation.hypothesis_code != Hypothesis.UNKNOWN
+                                        and model_agreement(assessment, interpretation) == Agreement.DISAGREES):
         error = Failure.CONTRADICTORY_EVIDENCE
+    elif not abnormal_support and not corroborative_support:
+        error = Failure.INSUFFICIENT_INFORMATION if assessment is not None else Failure.CONTRADICTORY_EVIDENCE
     elif (any(item.blocking for item in concerns) if assessment is not None else bool(interpretation.missing_information or interpretation.missing_evidence_fields)):
         error = Failure.INSUFFICIENT_INFORMATION
     elif interpretation.confidence < CONFIDENCE_FLOOR:
@@ -418,14 +451,12 @@ def diagnosis_error(interpretation, trusted, assessment=None):
     if error is None and assessment is not None:
         if assessment.status == EvidenceStatus.UNSUPPORTED or interpretation.hypothesis_code == Hypothesis.UNKNOWN:
             return Failure.UNSUPPORTED
-        if model_agreement(assessment, interpretation) == Agreement.DISAGREES:
-            return Failure.CONTRADICTORY_EVIDENCE
         if assessment.status == EvidenceStatus.INSUFFICIENT:
             return Failure.INSUFFICIENT_INFORMATION
         hypotheses = [interpretation.hypothesis_code] if interpretation.hypothesis_code is not None else assessment.supported_hypotheses
         supporting_tools = {SUPPORTING_TOOL[code] for code in hypotheses if code in SUPPORTING_TOOL}
         supporting_ids = {item.result_id for item in trusted if item.tool_id in supporting_tools}
-        if not any(item.evidence_id in supporting_ids and abnormal_field(item.field, item.value, observations_by_id[item.evidence_id]) for item in interpretation.support):
+        if not corroborative_support and not any(item.evidence_id in supporting_ids and abnormal_field(item.field, item.value, observations_by_id[item.evidence_id]) for item in interpretation.support):
             return Failure.INSUFFICIENT_INFORMATION
     return error
 
@@ -490,7 +521,7 @@ class DiagnosticAgent(ReasoningAgent):
                 "evidence_references": assessment.observed_evidence_ids, "decision_summary": " ".join([assessment.rule_version, assessment.status.value, agreement.value, *assessment.reason_codes, *assessment.missing_mandatory_fields])}))
             if self.gateway.diagnostic and all(value.startswith("SYN-") for value in (context.incident.id, context.workflow_id, context.correlation_id)):
                 self.gateway.diagnostic.event("evidence_assessment", status=assessment.status, reasons=assessment.reason_codes,
-                    agreement=agreement, missing=safe_missing_fields(interpretation, assessment), concerns=[item.model_dump(mode="json") for item in concerns])
+                    agreement=agreement, missing=safe_missing_fields(interpretation, assessment), support=diagnosis_support_details(interpretation, trusted, assessment), concerns=[item.model_dump(mode="json") for item in concerns])
             if error == Failure.INVALID_OUTPUT:
                 return self.fail(context, started, error)
             return self.finish(context, started, DiagnosticOutput(observations=trusted, diagnosis=interpretation, assessment=assessment, agreement=agreement, concerns=concerns),

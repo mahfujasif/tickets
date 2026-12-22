@@ -82,7 +82,7 @@ def run_matrix(settings, factory, *, diagnostic=False, emit=print, mode="compone
                "catalogue_membership_evaluated": len(catalogue_checks),
                "plan_contract_accepted": sum(stage.get("plan_contract_valid") is True for stage in plans),
                "complete_plans_accepted": sum(stage.get("complete_plan_accepted") is True for stage in plans),
-               "strict_component_plans_accepted": sum(stage.get("component_passed") is True for stage in plans),
+               "strict_component_plans_accepted": sum(stage.get("historical_exact_plan_passed") is True for stage in plans),
                "model_evidence_agreement": {name: agreements.count(name) for name in sorted(set(agreements))},
                "safe_terminal_cases": sum(any(stage.get("safe_terminal") for stage in item["stages"]) for item in results) if mode == "sequential" else None,
                "skipped_stages": sum(bool(stage.get("skipped")) for item in results for stage in item["stages"]),
