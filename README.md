@@ -2,7 +2,7 @@
 
 Apexon Agentic AI Advance CP06 — IT / Ticket Auto-Resolution Agent.
 
-Phase 05 adds five independently callable agents and a shared structured-output LLM gateway to the accepted Phase 04 controlled tool and retrieval foundations.
+Phase 07 implements the seven-page Streamlit operations dashboard on the accepted Phase 06 persistent LangGraph workflow. The owner-run Phase 06 live requalification passed 4/4. Phase 07 quality gate: **CONDITIONAL PASS** (520 offline tests). The inherited synchronous deadline limitation remains open. Phase 08 awaits explicit authorisation.
 
 ## Local setup
 
@@ -251,3 +251,40 @@ The final targeted offline gate passed 489/489 tests (107.90 seconds), including
 The second owner-run live workflow smoke again returned 2/4. Password expiry had a supported probable assessment but a structured missing reported-error concern and normal corroborative citations; its prose also contradicted the observed lock status. The production agent now uses the existing bounded corrective retry to reconcile that specific source/citation inconsistency, preserving genuine uncertainty and the final safety gate. Account lockout diagnosis passed, but two resolution attempts returned INVALID_OUTPUT without retained details. The gateway now supplies masked schema-error feedback and persists safe validation metadata in the workflow timeline, without collecting raw responses. The exact historical resolution rejection remains unknown. See [Phase 06 verification](docs/PHASE_06_WORKFLOW_VERIFICATION.md) for the investigation and offline replays; live qualification is still pending separate approval.
 
 Final offline regression: 498/498 tests passed in 103.34 seconds; the scripted integrated correction matrix passed 4/4. The historical second live score remains 2/4. The exact historical resolution rejection still requires safe validation details from a separately authorised live retest.
+
+## Current Phase 06 status: live qualification passed
+
+The owner-run live integrated smoke requalification passed 4/4. The artifact review matched all four terminal incident records and workflow checkpoints, three policy-authorised action ledger entries and three trusted post-remediation verifications. The negative lockout stopped at triage without tool calls or mutations. Thirteen model requests were used with no retries, twelve tool calls and three simulated remediation rounds across four independent runs. Measured case durations were 26.966 s (password), 27.917 s (lockout), 25.632 s (disk), and 5.353 s (negative), with median 26.299 s. All cases remained within their configured budgets.
+
+Final quality gate: **CONDITIONAL PASS**. The mandatory 120-second active deadline is enforced at node boundaries and for model requests, but synchronous policy, tool and database operations can finish after that deadline and an action may commit after the graph's pre-action deadline check. The hard deadline limitation prevents an unqualified PASS. The prior failed live runs remain historical, and the latest successful run does not establish held-out evaluation performance. See [Phase 06 workflow verification](docs/PHASE_06_WORKFLOW_VERIFICATION.md) for the full evidence and acceptance checklist. Phase 07 awaits explicit authorisation.
+
+Final offline regression: **498 passed in 109.21 seconds**, zero failures, skips or errors. Dependency and frozen knowledge fingerprint checks passed. No implementation changes were required during final review.
+
+## Phase 07 Streamlit dashboard
+
+Seven pages are available: Operations overview, Create incident, Incident management, Agent timeline, Approval centre, Knowledge explorer and Evaluation analytics. Existing WorkflowService and incident adapters own mutations, while the UI uses read-only projections for persisted counts and timelines. The default scripted mode provides six reproducible development scenarios; all eight categories plus unknown can be submitted. Edited or unsupported scripted incidents are intake-only unless live execution is explicitly authorised. The local simulator remains mandatory.
+
+Launch an isolated demonstration from the workspace root:
+
+```powershell
+$env:INCIDENT_BACKEND = 'sqlite'
+$env:RESOLVEAI_UI_MODE = 'scripted'
+$env:RESOLVEAI_UI_DB = '.test-artifacts/dashboard-demo.sqlite3'
+$env:STREAMLIT_BROWSER_GATHER_USAGE_STATS = 'false'
+.venv\Scripts\python.exe -m streamlit run app/dashboard.py --server.address 127.0.0.1 --server.port 8501 --server.headless true
+```
+
+Open `http://127.0.0.1:8501`. Create a routine password expiry incident, start from Incident management, inspect the verified timeline, create an approval-required incident and approve in Approval centre, resume, then create the safely escalated lockout scenario. Explore the knowledge and available evaluation pages. No external health probe or model request occurs on page load. Live mode requires explicit mode, existing Ollama environment opt-in, sidebar confirmation and a workflow action; remote ServiceNow additionally requires configured scoped adapter and explicit connection. Synthetic operator identities are application-level only. Closure and auto-resolution rates use all visible incidents as denominator; auto-resolved requires matching verified closure without an approval request. Evaluation metrics retain their actual source and scope, with held-out results unavailable until Phase 08. The inherited synchronous deadline limitation and synchronous UI spinner behaviour are documented in [Phase 07 UI verification](docs/PHASE_07_UI_VERIFICATION.md).
+
+Offline tests (workspace temp folders avoid Windows private ACL problems):
+
+```powershell
+$env:TEMP = (Resolve-Path .test-artifacts).Path
+$env:TMP = $env:TEMP
+.venv\Scripts\python.exe -m pytest tests/test_dashboard.py -q --tb=short
+.venv\Scripts\python.exe -m pytest -q --tb=short
+```
+
+Optional resolution feedback is available on verified closed incidents: one 1–5 score and a bounded synthetic comment through the typed local feedback service. The evaluation page shows response count and actual score distribution. Repeated identical submissions are idempotent; conflicting scores are rejected.
+
+**Final Phase 07 offline results:** 22/22 dashboard tests and 520/520 total tests passed (126.54 seconds for the full suite); 14/14 existing workflow demonstration scenarios passed. The integrated AppTest demo verified two closures and one safe escalation without duplicate actions. CONDITIONAL PASS, with the inherited synchronous deadline limitation documented. Phase 08 remains pending review.

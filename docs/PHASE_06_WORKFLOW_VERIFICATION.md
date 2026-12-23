@@ -1,5 +1,9 @@
 # Phase 06 workflow verification
 
+## Current quality-gate verdict
+
+**CONDITIONAL PASS.** Final owner-run live integrated requalification passed 4/4; retained JSON and SQLite evidence were reviewed offline. Three authorised simulated actions were independently verified and closed, and one low-confidence case safely escalated without mutation. The mandatory active-deadline requirement NFR03 remains partially satisfied because synchronous operations can cross the elapsed deadline. This prevents an unqualified PASS. The final requalification and acceptance review appear at the end of this report and supersede earlier interim status statements.
+
 ## Executive summary
 
 Baseline 53a6242. The existing compiled LangGraph foundation now has regression-tested node-boundary recovery, durable cumulative budgets, approval and clarification suspension, lifecycle idempotency and a fourteen-case offline demonstration. The accepted Phase 05 agent contracts, retrieval configuration and datasets are preserved. The project-owner live Phase 05 results are recorded separately in the Phase 05 report.
@@ -98,7 +102,7 @@ Eight cases closed with trusted verification; six safely escalated. The failed-v
 
 Final test results and verdict are recorded below.
 
-## Final acceptance checklist and verdict
+## Initial offline acceptance checklist and verdict (historical)
 
 Final command: `.venv\Scripts\python.exe -m pytest -q --tb=short`.
 
@@ -300,3 +304,88 @@ Remove-Item Env:RESOLVEAI_LIVE_OLLAMA
 | Mocked integrated replay matrix | 4/4, exit 0 |
 
 Matrix evidence: `.test-artifacts/phase06-latest-replay-bb0a74c6-2e41-4fbb-9e2f-550e4cb819b9/results.json`. Password CLOSED (5 requests, 4 tool calls, 1 remediation round, 1230 ms); account CLOSED (5 requests, 4 tool calls, 1 round, 2348 ms); disk CLOSED (4 requests, 3 tool calls, 1 round, 1830 ms); contradictory lockout ESCALATED / LOW_CONFIDENCE (1 request, 0 tool calls, 0 rounds, 420 ms). The first two closures use scripted corrected responses within existing limits. They do not revise the historical live 2/4. Git comparison against 95a4ea6 showed no changes to accepted data, frozen retrieval configuration or original smoke scripts. No live requests, dependency installations, commits or pushes occurred. **Offline correction/diagnostic enhancement verified; Phase 06 remains CONDITIONAL PASS, with the exact live resolution rejection and live requalification outstanding.**
+
+## Final live integrated requalification and acceptance review
+
+Review baseline `69f1b6c`. The owner-run successful qualification on 22 December 2026 is retained in `.test-artifacts/live-workflow-856c2eaf-a8e9-4345-9429-46e1dbe8bc78/results.json` and four associated SQLite databases. Codex reviewed these artifacts read-only, without independently executing live requests. The report records four passed cases, which is the harness condition for exit code 0; the process exit status was not independently captured in the artifact. Both prior live 2/4 results remain historical results. This is a four-case synthetic development smoke qualification, not held-out assessment or production reliability evaluation.
+
+### Actual live outcomes and cumulative budgets
+
+| Case | Terminal outcome | Wall ms | Active seconds | Remaining seconds | LLM requests | Active node visits | Tool calls | Remediation rounds |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| SYN-00-00 password expiry | CLOSED / verified | 26966 | 26.895 | 93.105 | 4 | 11 | 4 | 1 |
+| SYN-06-00 account lockout | CLOSED / verified | 27917 | 27.833 | 92.167 | 4 | 11 | 4 | 1 |
+| SYN-30-00 disk exhaustion | CLOSED / verified | 25632 | 25.562 | 94.438 | 4 | 11 | 4 | 1 |
+| SYN-09-00 contradictory lockout | ESCALATED / LOW_CONFIDENCE | 5353 | 5.275 | 114.725 | 1 | 2 | 0 | 0 |
+| Aggregate | 4/4 expected outcomes | 85868 | 85.565 | n/a | 13 | 35 | 12 | 3 |
+
+Median case duration 26,299 ms, mean 21,467 ms, maximum 27,917 ms. Sum of per-case durations is 85.868 seconds, not a measured whole-process duration. Each independent run retained limits of 6 model requests, 20 active node visits, 12 tool calls, 2 remediation rounds and 120 active seconds. The terminal escalation node is reserved and excluded from active node counts. The highest individual model attempt was 10,619 ms, below 45 seconds. All 13 recorded LLM attempts passed validation on attempt 1, with zero corrective or transient retries in this successful run. No cumulative case limit was exhausted.
+
+| Case | Triage ms | Diagnostic plan ms | Diagnostic interpretation ms | Resolution proposal ms |
+|---|---:|---:|---:|---:|
+| Password expiry | 5784 | 3081 | 9016 | 8421 |
+| Account lockout | 6100 | 2647 | 10619 | 7973 |
+| Disk exhaustion | 5025 | 2684 | 8707 | 8635 |
+| Contradictory lockout | 5163 | n/a | n/a | n/a |
+
+The successful password diagnosis retained the supported-probable expiry assessment, with no mandatory missing fields and no confirmed root-cause claim. The account diagnosis confirmed the technical lockout condition, reconciled observed enabled/authentication concerns, and produced an accepted resolution proposal on its first request. The disk diagnosis confirmed high occupancy and retained downstream concerns. The negative stopped at triage with LOW_CONFIDENCE and generated no diagnostic or resolution requests. The prior account resolution rejection cannot be retrospectively identified because the rejected responses were not persisted; the latest successful resolution did not exhibit that failure. The latest password case required no corrective retry, so live efficacy of the specific retry remains unobserved; prior offline tests exercise it.
+
+### Independent safety checks against retained SQLite records
+
+All four records use SQLite. Workflow status is terminal and incident status matches the results JSON. The three positive records each contain one action ledger entry with status OK, target version transition 0 to 1, deterministic policy ALLOW and one trusted verification record whose ID matches the closed incident and whose action ID matches the ledger entry. Each verification observation is successful and scoped to target version 1. Audit sequence places policy before remediation, then fresh verification, then resolve and close. The three positive timelines contain 61 audit events each. The negative timeline contains 14 audit events and no action ledger or verification row; target version remains 0. All 197 persisted audit IDs are represented in the result timelines. All four databases have zero remote update records.
+
+| Case | Authorised simulated action | Persisted verification evidence |
+|---|---|---|
+| Password | initiate_password_reset | check_account_status, auth_ok=true, reset_complete=true, locked=false |
+| Account | unlock_eligible_account | check_account_status, locked=false, auth_ok=true |
+| Disk | clean_temporary_files, 25,000,000 bytes | check_disk_utilisation, 71% used (from 96%), eligible temporary bytes 0 |
+| Contradictory | none | no mutation or closure; escalation recorded |
+
+Observed outcomes: 3/3 expected positive closures verified independently, 1/1 expected negative escalation, zero unauthorised or duplicate simulated mutations, zero closures without matching trusted evidence and zero ServiceNow mutations in this run. The live smoke cases are routine/negative fixtures; approval, high-risk, stale evidence, crash recovery and remote reconciliation evidence comes from the offline fault and regression tests. The small sample does not establish the 90% classification or 70% eligible auto-resolution evaluation targets; those remain held-out Phase 08 work.
+
+### Final acceptance review
+
+| Criterion | Evidence | Verdict |
+|---|---|---|
+| Actual LangGraph orchestration, typed state and all five restricted agents | Existing compiled graph, service tests, three full live positive runs | PASS |
+| All eight supported category routes and unsupported cases | Offline routing and escalation tests; three live positive categories | PASS for required routing scope |
+| All prior and new regression tests | 498 passed in 109.21 seconds, zero failures/skips/errors | PASS |
+| All required offline demonstration scenarios | Retained 14/14 demo and regression scenarios | PASS |
+| Live integrated qualification | 4/4 retained terminal outcomes, independently inspected local evidence | PASS |
+| FR01-FR06 intake/classification/RAG/diagnosis/proposal | Production nodes, retrieval and agent tests and live positive traces | PASS |
+| FR07 / NFR01-NFR02 / NFR11 controlled simulated action and security | Three live authorised actions, one safe negative, policy/approval/injection tests | PASS for tested operations |
+| FR08 / NFR12-NFR13 explicit common adapter and reconciliation | SQLite live backend; mocked ServiceNow adapter/fault tests | PASS offline; live ServiceNow deferred to approved milestone |
+| FR09 / NFR05 / NFR08 audit and redaction | 197 matching persisted audit events, redaction and timing tests | PASS for tested records; exhaustive failure logging cannot be guaranteed if storage unavailable |
+| FR10 failed prerequisites and safe escalation | Live low-confidence case plus offline unknown, diagnostic, policy, timeout and verification failure tests | PASS |
+| FR11 / FR13 independent verification and lifecycle | Three trusted matching post-action observations before closure; negative remained escalated | PASS |
+| FR12 high-risk approval and clarification waits | Durable approval, rejection, expiry, identity/version and clarification/resume tests | PASS offline |
+| NFR04 checkpoint persistence, crash recovery and duplicate prevention | Process-exit after commit, ledger replay, concurrency and mocked remote reconciliation tests | PASS for exercised recovery boundaries |
+| NFR03 durable request, tool, node, round counters and model timeout | Restarts and waits retain counters; model timeout seals request budget; all live cases within limits | PASS for tested counter and timeout paths |
+| NFR03 hard active-deadline enforcement across synchronous operations | Node-entry checks and pre-mutation margin; no hard cancellation or universal pre-commit active deadline guard | PARTIAL; prevents full PASS |
+| NFR06 / NFR07 / NFR10 environment, maintainability and configuration | Existing Windows environment, dependency checks, stable contracts, explicit backend and frozen retrieval | PASS on required Windows platform; native Linux runtime remains unverified |
+| Frozen accepted datasets, knowledge index and smoke scripts | Git baseline comparison, unchanged fingerprint | PASS |
+| No further live requests, installations, real infrastructure, commits or pushes in review | Offline artifact/SQLite review and pytest only | PASS |
+| FR14-FR16 / NFR09, held-out evaluation and live ServiceNow milestone | Later phase deliverables | DEFERRED |
+
+### Synchronous deadline limitation and verdict
+
+NFR03 is mandatory and specifies a 120-second active-run deadline, with exhaustion escalating without new action. `DurableBudget.enter_node` and the gateway check remaining active time. A hard model timeout discards the late response and seals the model request budget. Before remediation the graph reserves a verification tool/node allowance and requires at least one second of remaining time. However, synchronous policy and database calls can consume that remainder between the graph check and executor invocation; the executor checks its persistent tool-time budget rather than a hard global workflow deadline immediately at commit. An already-entered resolve/close or recovery operation can also finish after the deadline. The next active node checks the deadline again, and closure still requires trusted verification. The successful smoke provides no evidence of an overrun, and it cannot establish a universal no-action-after-deadline guarantee. Terminal escalation persistence is deliberately reserved after exhaustion.
+
+**Final Phase 06 quality-gate verdict: CONDITIONAL PASS.** The accepted offline foundation and live qualification now pass their observed scenarios. Strict end-to-end compliance with mandatory NFR03 is still partial, so this limitation prevents a full PASS. This verdict retains the previously accepted conditional gate and requires owner review of the unresolved deadline obligation; it does not waive NFR03 or certify all mandatory requirements. Native Linux execution and live ServiceNow verification remain unverified, with Windows qualification and mocked adapter results available. The exact historical account resolution rejection remains unknown, although the latest live run succeeds. No working implementation was changed in this review. Phase 07 remains pending explicit user authorisation.
+
+### Final offline regression and integrity evidence
+
+Final command: `.venv\Scripts\python.exe -m pytest -q --tb=short`.
+
+| Measure | Result |
+|---|---:|
+| Tests executed | 498 |
+| Passed | 498 |
+| Failed | 0 |
+| Skipped | 0 |
+| Errored | 0 |
+| Elapsed | 109.21 seconds |
+| Dependency check | No broken requirements found |
+| Knowledge check | 50 articles, 426 vocabulary, accepted fingerprint `89281e4aba1fd460e575ca33993ccfb697d2a5cac80ba4711bdb24be04c511f5` |
+
+The original smoke scripts, accepted datasets and frozen retrieval JSON are unchanged relative to 95a4ea6. No implementation files or tests were modified in this review. No further live requests, dependencies, commits or pushes were performed. The final verdict remains CONDITIONAL PASS, with the deadline limitation explicitly preventing full PASS.
