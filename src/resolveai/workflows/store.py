@@ -79,9 +79,12 @@ class WorkflowStore:
 
     def audit(self, c, state, event):
         budget = json.loads(c.execute("SELECT budget FROM workflows WHERE id=?", (state.id,)).fetchone()[0])
+        summary = state.stage.value+" "+state.status.value
+        if state.failure == "HIGH_RISK_INSUFFICIENT_INFORMATION":
+            summary += " | " + state.escalation_summary()
         record = AuditEvent(ticket_id=state.ticket_id, correlation_id=state.correlation_id, workflow_id=state.id,
             component="workflow", event_type=event, status="failed" if state.failure else "success",
-            decision_summary=state.stage.value+" "+state.status.value, error=state.failure,
+            decision_summary=summary, error=state.failure,
             action_id=state.action.action_id if state.action else None,
             approval_id=state.approval.id if state.approval else None,
             budget_consumption=self.public_budget(c, state, budget))

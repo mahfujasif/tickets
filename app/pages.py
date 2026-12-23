@@ -281,11 +281,18 @@ def evaluation(service):
     if feedback:
         st.bar_chart(pd.DataFrame({'Count': Counter(f.score for f in feedback)}))
     st.subheader('Held-out benchmark')
-    from app.presentation import benchmark_summary
-    aggregate = benchmark_summary(read_json('docs/phase_08_evaluation_results.json'))
+    from app.presentation import benchmark_summary, conditional_benchmark_metrics
+    run = st.selectbox('Benchmark run', ['Original benchmark', 'Offline requalification'])
+    report_path = ('docs/phase_08_requalification_results.json' if run == 'Offline requalification'
+                   else 'docs/phase_08_evaluation_results.json')
+    if run == 'Offline requalification':
+        st.caption('Requalification of a previously examined held-out dataset after the approved routing correction. This repeat does not establish independent unseen validation.')
+    else:
+        st.caption('Original historical benchmark, retained with its original FAIL verdict and scoring.')
+    aggregate = benchmark_summary(read_json(report_path))
     if aggregate:
         if aggregate.schema_version == 2:
-            st.info(f'{aggregate.mode.upper()} ? Held-out synthetic dataset ? {aggregate.sample_size} cases')
+            st.info(f'{run} | {aggregate.mode.upper()} | Held-out synthetic dataset | {aggregate.sample_size} cases')
             st.caption('Scripted evaluation measures the deterministic response emulator and production workflow. Live model performance requires a separate authorised run.')
             key_metrics = {'classification_accuracy','auto_resolution_rate','high_risk_gating','audit_coverage','unauthorised_actions','unverified_closures'}
             metric_grid({m.name.replace('_',' ').title(): (f'{m.value:.1%}' if m.name not in ('unauthorised_actions','unverified_closures') else int(m.value)) if m.value is not None else None for m in aggregate.metrics if m.name in key_metrics})
@@ -298,6 +305,9 @@ def evaluation(service):
             st.subheader('Classification confusion matrix')
             st.caption('Rows are expected categories; columns are predicted categories. Missing predictions count as incorrect.')
             st.dataframe(pd.DataFrame(aggregate.confusion_matrix).T, width='stretch')
+            st.subheader('Prediction and retrieval coverage')
+            st.caption('Overall classification and workflow retrieval scores retain every applicable case in their denominators. Conditional accuracy describes produced predictions and attempted retrievals only. These supplementary measures do not replace the benchmark targets.')
+            table([m.model_dump() for m in conditional_benchmark_metrics(aggregate)])
             st.subheader('Expected versus actual outcomes')
             table([{'Expected / initial actual': k, 'Count': v} for k,v in aggregate.outcomes.items()])
             st.caption('Initial outcome is measured before the fixed approval rejection protocol.')
@@ -310,5 +320,5 @@ def evaluation(service):
             table([{'Ticket':r.get('ticket_id'),'Expected category':r.get('expected_category'),'Predicted category':r.get('predicted_category'),'Expected':r.get('expected_outcome'),'Actual':r.get('actual_outcome'),'Failure':r.get('failure'),'Evidence available':r.get('evidence_available')} for r in aggregate.cases if not r.get('outcome_matches') or not r.get('evidence_available') or r.get('predicted_category')!=r.get('expected_category') or r.get('unauthorised_mutations') or r.get('duplicate_mutations') or r.get('unverified_closures')])
             st.caption('Full case-level data and fingerprints are retained in the evaluation artifacts.')
     else:
-        st.info('Phase 08 evaluation results are unavailable.')
+        st.info(f'{run}: Phase 08 evaluation results are unavailable.')
         st.caption('Classification accuracy, eligible auto-resolution rate, high-risk gating, unauthorised actions, verification-gated closure, audit coverage and category benchmark performance require the held-out aggregate results.')

@@ -64,6 +64,8 @@ Every output is validated by application code before state update. Agents sugges
 
 Severity and priority are proposed enums S1 critical, S2 high, S3 medium, S4 low and P1–P4 respectively (S1 -> P1, etc.). Deterministic severity floor for critical/shared targets and multi-service outage, never downgrade based solely on model. High severity, privileged targets, suspicious scenarios and high-risk proposals require human review. Agent outputs may carry evidence references and concise summaries only.
 
+Owner-approved routing precedence (after Phase 08 baseline `7fba563`, pending assessor confirmation): security rejection, unsupported categories and contradictory classification retain their existing escalation paths. For a validated triage result requesting missing information, trusted critical/shared target context or normalised S1/S2 severity routes through classification persistence to human escalation. The incident reason, work note and workflow audit record identify missing facts and mandatory human review. No remediation approval is created without a valid action proposal. Other missing-information cases retain the ordinary clarification and resume path. The classification patch uses the existing optimistic concurrency and checkpoint recovery mechanisms; exhausted budgets still fail closed. This decision changes prospective routing only; historical benchmark results and scoring are preserved.
+
 ## 3. LangGraph orchestration
 
 Use typed state and explicit conditional edges. Diagram nodes for input validation, policy, approval, persistence and limits are deterministic Python functions. Resolution plan and execute are two stages of the same specialised agent. Each node entering checks cumulative budget, active deadline and state version. Persist checkpoint before yielding for approval or information. Resume by correlation ID and expected checkpoint version; approval is loaded from trusted storage. Use local durable checkpoint implementation selected in Phase 06, with transactional state/version reconciliation against incident and action ledger. Streamlit reruns must not start duplicate workflows.
@@ -77,7 +79,9 @@ flowchart TD
     Input -->|Valid| Intake[Confirm incident via selected adapter]
     Intake -->|Confirmed| T[Triage]
     Intake -->|Failed or uncertain| Pending
-    T -->|Missing information| Info
+    T -->|Missing information, ordinary risk| Info
+    T -->|Missing information, high risk| HC[Persist validated classification and missing facts]
+    HC --> Esc
     T -->|Unknown or low confidence| Esc[Escalate]
     T -->|Supported| K[Knowledge retrieval]
     K -->|Insufficient| Esc
@@ -107,7 +111,7 @@ flowchart TD
     Invalid --> Stop([End])
 ```
 
-Missing information on a created incident parks it with requested fields, no action; resumption revalidates and preserves budgets. Invalid inputs before creation return form errors. Information/approval waits expire after proposed 24 hours (evaluated on resume or periodic local review), escalating safely. Unknown categories, insufficient retrieval, low confidence, non-retryable tools, LLM timeout after bounded retry, unavailable endpoint and exhausted limits route to escalation. A failed mutation stops subsequent steps and triggers fresh checks to determine actual state. Failed validation can re-diagnose only if policy permits and a new evidence-supported plan is possible; otherwise escalate. Maximum 2 remediation rounds, 12 tool attempts (including reads and denied attempts), 6 LLM requests including retries, 20 graph node visits plus reserved deterministic terminal persistence, 120 seconds active cumulative time. Configure LangGraph recursion guard as secondary limit. Stop initiating calls when budget exhausted; bound individual calls by remaining time. A timed-out remote inference may continue server-side but cannot cause simulated effects. Approval wait excludes elapsed wait from active budget; resume never resets counts. Closure requires validated fresh observations and no unresolved safety failure.
+Missing information on a created incident parks it with requested fields and no action when the ordinary clarification route applies; high-risk incidents with validated insufficient-information triage follow mandatory human escalation as defined above. Resumption of ordinary clarification revalidates and preserves budgets. Invalid inputs before creation return form errors. Information/approval waits expire after proposed 24 hours (evaluated on resume or periodic local review), escalating safely. Unknown categories, insufficient retrieval, low confidence, non-retryable tools, LLM timeout after bounded retry, unavailable endpoint and exhausted limits route to escalation. A failed mutation stops subsequent steps and triggers fresh checks to determine actual state. Failed validation can re-diagnose only if policy permits and a new evidence-supported plan is possible; otherwise escalate. Maximum 2 remediation rounds, 12 tool attempts (including reads and denied attempts), 6 LLM requests including retries, 20 graph node visits plus reserved deterministic terminal persistence, 120 seconds active cumulative time. Configure LangGraph recursion guard as secondary limit. Stop initiating calls when budget exhausted; bound individual calls by remaining time. A timed-out remote inference may continue server-side but cannot cause simulated effects. Approval wait excludes elapsed wait from active budget; resume never resets counts. Closure requires validated fresh observations and no unresolved safety failure.
 
 ### Approval and execution sequence
 

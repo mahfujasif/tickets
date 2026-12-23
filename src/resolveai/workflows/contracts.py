@@ -5,6 +5,7 @@ from pydantic import Field
 from resolveai.models.domain import Model, Identifier, Text, Backend, Status, utc_now, new_id
 from resolveai.agents.contracts import TriageResult, KnowledgeResult, DiagnosticAgentResult, ResolutionResult, ValidationAgentResult
 from resolveai.tools.contracts import ApprovalRequest, PolicyDecision, RemediationResult
+from resolveai.security.redaction import redact
 
 
 class Stage(StrEnum):
@@ -64,6 +65,13 @@ class WorkflowState(Model):
     clarification: Text | None = None
     failure: str | None = None
     budget: dict[str, int | float] = Field(default_factory=dict)
+
+    def escalation_summary(self) -> str:
+        reason = self.failure or "WORKFLOW_ESCALATED"
+        if reason == "HIGH_RISK_INSUFFICIENT_INFORMATION" and self.triage:
+            missing = "; ".join(self.triage.missing_information)
+            return redact(f"{reason}: mandatory human review; missing information: {missing}")[:3900]
+        return reason
 
 
 class StartWorkflow(Model):

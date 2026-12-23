@@ -290,18 +290,26 @@ class WorkflowService:
             self._transition(s, Status.IN_PROGRESS)
             s.stage = Stage.TRIAGE
         elif stage == Stage.TRIAGE:
-            s.triage = agents[stage].run(self._context(s))
+            context = self._context(s)
+            s.triage = agents[stage].run(context)
             if s.triage.status == "OK":
                 s.stage = Stage.CLASSIFY
             elif s.triage.disposition.value == "await_information":
                 s.questions = s.triage.structured.clarification_questions or s.triage.missing_information
-                s.stage = Stage.CLARIFY
+                # Triage has already validated and normalised severity against trusted context.
+                if context.critical_floor or s.triage.structured.severity.value in ("S1", "S2"):
+                    s.stage = Stage.CLASSIFY
+                else:
+                    s.stage = Stage.CLARIFY
             else:
                 self._fail(s, s.triage.error)
         elif stage == Stage.CLASSIFY:
             result = s.triage.structured
             self._patch(s, IncidentPatch(category=result.category, severity=result.severity, priority=result.priority))
-            s.stage = Stage.KNOWLEDGE
+            if s.triage.disposition.value == "await_information":
+                self._fail(s, "HIGH_RISK_INSUFFICIENT_INFORMATION")
+            else:
+                s.stage = Stage.KNOWLEDGE
         elif stage == Stage.KNOWLEDGE:
             s.knowledge = agents[stage].run(self._context(s), s.triage)
             if s.knowledge.status == "OK":
@@ -399,5 +407,5 @@ class WorkflowService:
             s.stage = Stage.TRIAGE
         elif stage == Stage.ESCALATE:
             self._transition(s, Status.ESCALATED, lambda version: self.adapter.escalate_incident(
-                s.ticket_id, s.failure or "WORKFLOW_ESCALATED", "SYN-escalation", version))
+                s.ticket_id, s.escalation_summary(), "SYN-escalation", version))
             s.stage, s.status = Stage.DONE, RunStatus.TERMINAL

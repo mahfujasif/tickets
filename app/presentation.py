@@ -193,3 +193,25 @@ class BenchmarkReportV2(Model):
         if any(type(r.get('elapsed_ms')) not in (int,float) or not isfinite(r['elapsed_ms']) or r['elapsed_ms']<0 for r in self.cases):
             raise ValueError('Invalid case duration')
         return self
+
+
+def conditional_benchmark_metrics(report: BenchmarkReportV2):
+    """Supplementary denominators from the persisted report, without changing its scores."""
+    def rate(name, numerator, denominator):
+        return BenchmarkMetricV2(name=name, numerator=numerator, denominator=denominator,
+                                 value=numerator / denominator if denominator else None)
+
+    predicted = [row for row in report.cases if row.get('predicted_category') is not None]
+    correct = sum(row['predicted_category'] == row.get('expected_category') for row in predicted)
+    results = [rate('classification_prediction_coverage', len(predicted), report.sample_size),
+               rate('classification_accuracy_among_predictions', correct, len(predicted))]
+    if all(type(row.get('workflow_retrieval_attempted')) is bool for row in report.cases):
+        attempted = [row for row in report.cases if row['workflow_retrieval_attempted']]
+        results.append(rate('workflow_retrieval_coverage', len(attempted), report.sample_size))
+        if all(isinstance(row.get('relevant_articles'), list) and row['relevant_articles']
+               and isinstance(row.get('workflow_ranked_articles'), list) for row in attempted):
+            for k in (1, 3):
+                hits = sum(any(article in row['relevant_articles'] for article in row['workflow_ranked_articles'][:k])
+                           for row in attempted)
+                results.append(rate(f'workflow_hit_at_{k}_among_attempts', hits, len(attempted)))
+    return results
