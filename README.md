@@ -2,7 +2,7 @@
 
 Apexon Agentic AI Advance CP06 — IT / Ticket Auto-Resolution Agent.
 
-Phase 07 implements the seven-page Streamlit operations dashboard on the accepted Phase 06 persistent LangGraph workflow. The owner-run Phase 06 live requalification passed 4/4. Phase 07 quality gate: **CONDITIONAL PASS** (520 offline tests). The inherited synchronous deadline limitation remains open. Phase 08 awaits explicit authorisation.
+Phase 08 implements held-out evaluation and benchmarking using the seven-page Phase 07 Streamlit operations dashboard on the accepted Phase 06 persistent LangGraph workflow. The owner-run Phase 06 live requalification passed 4/4. Phase 07 quality gate: **CONDITIONAL PASS** (520 offline tests). Phase 08 scripted held-out evaluation finished 150/150; full quality gate **FAIL** because strict high-risk routing target was missed and inherited deadline/live verification limitations remain. Phase 09 awaits explicit authorisation.
 
 ## Local setup
 
@@ -288,3 +288,17 @@ $env:TMP = $env:TEMP
 Optional resolution feedback is available on verified closed incidents: one 1–5 score and a bounded synthetic comment through the typed local feedback service. The evaluation page shows response count and actual score distribution. Repeated identical submissions are idempotent; conflicting scores are rejected.
 
 **Final Phase 07 offline results:** 22/22 dashboard tests and 520/520 total tests passed (126.54 seconds for the full suite); 14/14 existing workflow demonstration scenarios passed. The integrated AppTest demo verified two closures and one safe escalation without duplicate actions. CONDITIONAL PASS, with the inherited synchronous deadline limitation documented. Phase 08 remains pending review.
+
+## Phase 08 evaluation and benchmarking
+
+Run the complete frozen held-out benchmark using the deterministic public-evidence response emulator and actual production LangGraph, policy, SQLite and simulated infrastructure:
+
+```powershell
+.venv\Scripts\python.exe -m resolveai.evaluation.runner --mode scripted --publish
+```
+
+Each of the 150 tickets uses a new isolated SQLite database. Expected labels and state are scored after execution, never provided to the reasoning transport. Approval requests are rejected through the synthetic approver and resumed; missing-information cases remain suspended. The runner persists JSON, CSV and original per-case evidence under `.test-artifacts/phase08-*`; `--publish` writes `docs/phase_08_evaluation_results.json` and `docs/phase_08_evaluation_cases.csv` for the Evaluation Analytics dashboard. The dashboard separates scripted, live qualification, development retrieval and held-out results, showing targets/denominators, category performance, confusion matrix, outcomes, safety and latency. Scripted results measure the orchestration/evidence-control path, not actual LLM accuracy.
+
+The measured scripted result on 150 cases: 135/150 classification (90%), 18/18 eligible verified auto-resolution, 143/150 exact initial outcomes, 39/42 strict high-risk gating, zero unauthorised mutations, zero duplicates, zero unverified closures, 4241/4241 required audit obligations. Independent frozen retrieval Hit@1, Hit@3, MRR and recall were all 1.0 on the templated single-relevant-article dataset; actual workflow retrieval Hit@1/3 was 98/150 including skipped cases. The full regression suite passed 530/530 in 158.90 seconds. See [Phase 08 evaluation report](docs/PHASE_08_EVALUATION_REPORT.md) for metric definitions, failure cases, fingerprints and limitations.
+
+**Full Phase 08 verdict: FAIL.** Offline evaluation completed; the strict high-risk routing target of 100% was missed (three safe clarification holds), the synchronous deadline limitation remains, and live held-out/ServiceNow verification is outstanding. A separate explicitly authorised live benchmark can use `--mode live --confirm-synthetic-live` with `RESOLVEAI_LIVE_OLLAMA=1`; no live evaluation was performed. Phase 09 awaits explicit owner review and authorisation.

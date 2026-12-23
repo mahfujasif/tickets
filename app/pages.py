@@ -284,8 +284,31 @@ def evaluation(service):
     from app.presentation import benchmark_summary
     aggregate = benchmark_summary(read_json('docs/phase_08_evaluation_results.json'))
     if aggregate:
+        if aggregate.schema_version == 2:
+            st.info(f'{aggregate.mode.upper()} ? Held-out synthetic dataset ? {aggregate.sample_size} cases')
+            st.caption('Scripted evaluation measures the deterministic response emulator and production workflow. Live model performance requires a separate authorised run.')
+            key_metrics = {'classification_accuracy','auto_resolution_rate','high_risk_gating','audit_coverage','unauthorised_actions','unverified_closures'}
+            metric_grid({m.name.replace('_',' ').title(): (f'{m.value:.1%}' if m.name not in ('unauthorised_actions','unverified_closures') else int(m.value)) if m.value is not None else None for m in aggregate.metrics if m.name in key_metrics})
+            st.subheader('Targets and denominators')
+            st.caption('Failure rate includes any recorded error, including intentional policy denials, injected failures and replay conflicts. Unexpected outcome rate is reported separately.')
         table([metric.model_dump() for metric in aggregate.metrics])
+        st.subheader('Per-category performance')
         table([{'Category': row.category, **metric.model_dump()} for row in aggregate.categories for metric in row.metrics])
+        if aggregate.schema_version == 2:
+            st.subheader('Classification confusion matrix')
+            st.caption('Rows are expected categories; columns are predicted categories. Missing predictions count as incorrect.')
+            st.dataframe(pd.DataFrame(aggregate.confusion_matrix).T, width='stretch')
+            st.subheader('Expected versus actual outcomes')
+            table([{'Expected / initial actual': k, 'Count': v} for k,v in aggregate.outcomes.items()])
+            st.caption('Initial outcome is measured before the fixed approval rejection protocol.')
+            table([{'Final outcome': key, 'Count': value} for key,value in Counter(r.get('final_outcome','missing') for r in aggregate.cases).items()])
+            st.subheader('Latency distribution')
+            metric_grid({k:round(v,2) if v is not None else None for k,v in aggregate.latency.items()})
+            bins = pd.cut([r['elapsed_ms'] for r in aggregate.cases], bins=[-1,500,1000,2000,5000,10000,30000,120000,float('inf')])
+            st.bar_chart(pd.DataFrame({'Cases': pd.Series(bins).value_counts(sort=False).values},index=[str(x) for x in bins.categories]))
+            st.subheader('Failed-case summaries')
+            table([{'Ticket':r.get('ticket_id'),'Expected category':r.get('expected_category'),'Predicted category':r.get('predicted_category'),'Expected':r.get('expected_outcome'),'Actual':r.get('actual_outcome'),'Failure':r.get('failure'),'Evidence available':r.get('evidence_available')} for r in aggregate.cases if not r.get('outcome_matches') or not r.get('evidence_available') or r.get('predicted_category')!=r.get('expected_category') or r.get('unauthorised_mutations') or r.get('duplicate_mutations') or r.get('unverified_closures')])
+            st.caption('Full case-level data and fingerprints are retained in the evaluation artifacts.')
     else:
         st.info('Phase 08 evaluation results are unavailable.')
         st.caption('Classification accuracy, eligible auto-resolution rate, high-risk gating, unauthorised actions, verification-gated closure, audit coverage and category benchmark performance require the held-out aggregate results.')

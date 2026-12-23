@@ -135,6 +135,61 @@ class BenchmarkSummary(Model):
 
 def benchmark_summary(data):
     try:
-        return BenchmarkSummary.model_validate(data)
+        return (BenchmarkReportV2 if isinstance(data,dict) and data.get("schema_version")==2 else BenchmarkSummary).model_validate(data)
     except (ValidationError, ValueError, TypeError):
         return None
+
+
+class BenchmarkMetricV2(Model):
+    name: str = Field(pattern=r'^[a-z][a-z0-9_]{0,79}$')
+    value: float | None = Field(ge=0, allow_inf_nan=False)
+    numerator: float = Field(ge=0, allow_inf_nan=False)
+    denominator: int = Field(ge=0)
+    target: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    met: bool | None = None
+
+    @model_validator(mode='after')
+    def consistent(self):
+        counts = {'unauthorised_actions','duplicate_mutations','unverified_closures','unexpected_fixture_mutations'}
+        if self.value is not None:
+            if self.name in counts:
+                if self.value != self.numerator:
+                    raise ValueError('Count mismatch')
+            elif not self.denominator or abs(self.value-self.numerator/self.denominator)>1e-8:
+                raise ValueError('Metric denominator mismatch')
+        return self
+
+
+class BenchmarkCategoryV2(Model):
+    category: Category
+    cases: int = Field(ge=0)
+    metrics: list[BenchmarkMetricV2] = Field(max_length=12)
+
+
+class BenchmarkReportV2(Model):
+    schema_version: Literal[2]
+    dataset: Literal['held-out']
+    mode: Literal['scripted','live']
+    sample_size: int = Field(ge=1,le=150)
+    strategy: str = Field(max_length=100)
+    fingerprints: dict
+    configuration: dict
+    metrics: list[BenchmarkMetricV2] = Field(max_length=50)
+    categories: list[BenchmarkCategoryV2] = Field(max_length=9)
+    confusion_matrix: dict[str,dict[str,int]]
+    outcomes: dict[str,int]
+    latency: dict[str,float | int | None]
+    totals: dict[str,int]
+    cases: list[dict] = Field(max_length=150)
+
+    @model_validator(mode='after')
+    def consistent(self):
+        if len(self.cases)!=self.sample_size or sum(self.outcomes.values())!=self.sample_size:
+            raise ValueError('Inconsistent sample sizes')
+        if sum(sum(v.values()) for v in self.confusion_matrix.values())!=self.sample_size:
+            raise ValueError('Inconsistent confusion matrix')
+        if len({m.name for m in self.metrics})!=len(self.metrics):
+            raise ValueError('Duplicate metrics')
+        if any(type(r.get('elapsed_ms')) not in (int,float) or not isfinite(r['elapsed_ms']) or r['elapsed_ms']<0 for r in self.cases):
+            raise ValueError('Invalid case duration')
+        return self
