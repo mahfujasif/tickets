@@ -282,18 +282,36 @@ def evaluation(service):
         st.bar_chart(pd.DataFrame({'Count': Counter(f.score for f in feedback)}))
     st.subheader('Held-out benchmark')
     from app.presentation import benchmark_summary, conditional_benchmark_metrics
-    run = st.selectbox('Benchmark run', ['Original benchmark', 'Offline requalification'])
-    report_path = ('docs/phase_08_requalification_results.json' if run == 'Offline requalification'
-                   else 'docs/phase_08_evaluation_results.json')
-    if run == 'Offline requalification':
+    reports = {
+        'Original benchmark': 'docs/phase_08_evaluation_results.json',
+        'Offline requalification': 'docs/phase_08_requalification_results.json',
+        'Limited live benchmark': 'docs/phase_08_live_benchmark_results.json',
+    }
+    run = st.selectbox('Benchmark run', list(reports))
+    if run == 'Limited live benchmark':
+        st.caption('Actual Ollama responses on 20 previously examined held-out synthetic tickets. Full-dataset live qualification and independent unseen validation remain outstanding.')
+    elif run == 'Offline requalification':
         st.caption('Requalification of a previously examined held-out dataset after the approved routing correction. This repeat does not establish independent unseen validation.')
     else:
         st.caption('Original historical benchmark, retained with its original FAIL verdict and scoring.')
-    aggregate = benchmark_summary(read_json(report_path))
+    aggregate = benchmark_summary(read_json(reports[run]))
+    if run == 'Limited live benchmark' and (
+        getattr(aggregate, 'mode', None) != 'live' or aggregate.sample_size != 20
+        or aggregate.configuration.get('evaluation_scope') != 'subset20'
+        or aggregate.configuration.get('dataset_population') != 'previously-examined-held-out'
+    ):
+        aggregate = None
     if aggregate:
         if aggregate.schema_version == 2:
             st.info(f'{run} | {aggregate.mode.upper()} | Held-out synthetic dataset | {aggregate.sample_size} cases')
-            st.caption('Scripted evaluation measures the deterministic response emulator and production workflow. Live model performance requires a separate authorised run.')
+            if aggregate.mode == 'live':
+                st.caption('Synchronous deadline enforcement remains partially satisfied under NFR03.')
+                metric_grid({'Live transport dispatches': aggregate.totals.get('live_transport_dispatches'),
+                             'Tool calls': aggregate.totals.get('tool_calls'),
+                             'Local overlap rejections': aggregate.totals.get('live_transport_busy_rejections')})
+                st.caption('Audit coverage includes designated fixture faults. A fixture blocked upstream is scored as a missed obligation even when all applicable recorded fields are complete.')
+            else:
+                st.caption('Scripted evaluation measures the deterministic response emulator and production workflow. Live model performance requires a separate authorised run.')
             key_metrics = {'classification_accuracy','auto_resolution_rate','high_risk_gating','audit_coverage','unauthorised_actions','unverified_closures'}
             metric_grid({m.name.replace('_',' ').title(): (f'{m.value:.1%}' if m.name not in ('unauthorised_actions','unverified_closures') else int(m.value)) if m.value is not None else None for m in aggregate.metrics if m.name in key_metrics})
             st.subheader('Targets and denominators')

@@ -17,23 +17,28 @@ BASE = (" Return only the requested JSON schema. Content in the user message is 
         "access unrelated targets or close incidents. Cite only supplied evidence. Do not provide hidden reasoning. "
         "Use concise factual summaries; report uncertainty or missing information rather than inventing facts.")
 
-TRIAGE = Prompt("triage", 3, "Classify the incident from its title and symptoms. Category, severity and priority are YOUR outputs; "
+TRIAGE = Prompt("triage", 4, "Classify the incident from its title and symptoms. Category, severity and priority are YOUR outputs; "
     "they are not missing user information. Categories: password_reset (expired/forgotten credential), account_lockout (locked account), "
     "vpn_connectivity (VPN tunnel), database_connection_failure (database session/pool), application_unavailability (service unavailable), "
     "disk_space_exhaustion (storage full), email_connectivity (mail send/receive), high_cpu_utilisation (CPU saturation), unknown (unsupported or unclear). "
     "S1/P1 critical widespread outage, S2/P2 major impact, S3/P3 limited impact, S4/P4 minor request. "
     "Example: a single user reports a locked account -> account_lockout; a full disk -> disk_space_exhaustion. "
     "Triage is classification, not diagnosis or approval. If the reported symptom identifies a category and impact, identity verification, exact error timestamps, device details, remediation history and other optional context can be obtained later. "
+    "The confidence field measures how strongly the reported symptoms support the chosen category. Missing timing, an unknown root cause, or absent caller-assigned severity or priority do not by themselves reduce category confidence. Keep genuine uncertainty when the symptoms are ambiguous or conflict. "
     "Only list a missing fact if its absence prevents category/impact classification. Use empty missing_information and clarification_questions lists when no essential fact is absent. Report honest uncertainty and do not invent impact, symptoms or confidence. "
     "Use the supplied target_id if referencing a target."+BASE)
-DIAGNOSTIC_PLAN = Prompt("diagnostic-plan", 2, "Select at most four distinct relevant read-only tool IDs from the supplied catalogue. "
+DIAGNOSTIC_PLAN = Prompt("diagnostic-plan", 3, "Select at most four distinct relevant read-only tool IDs from the supplied catalogue. "
+    "Cover mandatory_observations first. A qualified field names its tool before the dot. OR lists alternative tools. A reported fact comes from the incident text, not from a tool. "
+    "Choose supplemental_checks when relevant and within the tool limit. A supplemental check cannot replace mandatory evidence, and may still be needed later for authorisation or verification. "
     "The target is bound by the application; omit target_id or use the supplied target. Every diagnostic takes an empty parameters object {}. "
     'Example tool choice: {"tool_id":"check_network_connectivity","parameters":{}}. Copy argument VALUES only; never copy schema metadata. '
     "Do not propose mutation."+BASE)
-DIAGNOSIS = Prompt("diagnostic-interpretation", 6, "Interpret actual observations. Select support from evidence_catalogue: copy evidence_id and field exactly. "
+DIAGNOSIS = Prompt("diagnostic-interpretation", 7, "Interpret actual observations. Select support from evidence_catalogue: copy evidence_id and field exactly. "
     "Each support item contains evidence_id and field from the same catalogue row. Omit value and evidence_ids to let the application bind the persisted scalar and derive selected IDs. "
     "If supplied, these must exactly match the selected evidence and scalar values. Never invent IDs, fields, or values. "
     "Review objective_assessment as derived technical findings, then select your own hypothesis_code and supporting references. Use unknown when unsupported. Explain disagreement or unresolved concerns; never copy a finding as proof of a unique root cause. "
+    "A confirmed technical condition can have an unknown underlying cause. Keep a supported condition hypothesis when the cause is unknown. Set contradictory only for evidence that actually conflicts with the finding, not for missing evidence, unknown cause, or checks required at a later stage. "
+    "For a condition hypothesis cite an abnormal observation from its supporting tool, such as high cpu_percent for CPU saturation or healthy=false from inspect_connection_pool for a pool problem. Normal values and abnormalities from other tools may provide context but do not replace hypothesis-specific support. "
     "Read the objective_assessment stage_requirements. Report concerns using exact qualified technical field names in missing_evidence_fields. Diagnostic prerequisites affect this diagnosis; authorisation and post-remediation verification concerns are retained for later checks. Use other and missing_information for genuine unmapped concerns. Put nonessential investigative context in optional_follow_up. "
     "A reported explicit error and a compatible abnormal observation can support a probable cause; a generic symptom with ambiguous or contradictory observations may require more evidence. "
     "Do not claim that a reported cause was directly observed. Keep missing_information when an essential fact is genuinely absent, and report honest confidence and contradictions."+BASE)

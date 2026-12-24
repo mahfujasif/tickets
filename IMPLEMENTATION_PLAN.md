@@ -120,6 +120,20 @@ The owner-authorised repeat of the previously examined held-out dataset complete
 
 Freeze the ordered 20-ticket scenario/category coverage sample using accepted dataset metadata before any live execution. The existing evaluator supports separate explicit `subset20` and `full150` live scopes, sequential isolated SQLite workflows, model and budget validation, actual Ollama transport dispatch accounting and separate outputs. Historical scripted reports remain intact. The limited run reuses previously examined held-out cases and requires separate owner authorisation. See [PHASE_08_LIVE_BENCHMARK_PLAN.md](docs/PHASE_08_LIVE_BENCHMARK_PLAN.md) for the frozen selection, exact opt-in commands, methodology and runtime estimates. The deferred deadline limitation and full Phase 08 FAIL verdict remain in force. Phase 09 has not started.
 
+### Phase 08 limited live LLM benchmark results
+
+The owner-run 20-ticket live benchmark on the previously examined held-out subset recorded category accuracy 16/20, eligible verified auto-resolution 1/5, strict high-risk gating 4/4 and zero unauthorised mutations, duplicates or unverified closures. Expected approval was reached in 1/3 cases and safely rejected. Audit obligations were 399/402 because three designated faults were blocked upstream. Classification, auto-resolution and declared audit targets were missed. The dashboard presents the live artifacts separately. Full Phase 08 qualification remains FAIL. See the [limited live benchmark report](docs/PHASE_08_LIVE_BENCHMARK_REPORT.md).
+
+### Phase 08 limited agent guidance improvement
+
+The approved development cycle updates the shared triage, diagnostic planning and interpretation prompts to versions 4, 3 and 7 respectively. Triage omits absent severity and priority hints and defines confidence as support for the selected category. Diagnostic planning exposes the existing category prerequisites separately from supplemental checks, including alternative database tools and incident-text corroboration. Interpretation distinguishes a verified technical condition from a proven underlying cause, asks the model to reserve contradiction for conflicting evidence, and directs it to cite abnormal observations specific to the chosen hypothesis.
+
+These changes aim to reduce false low-confidence stops, improve collection of required evidence and improve citation selection. The plan guidance is advisory. Existing scope, evidence and authorisation gates continue to decide whether work can proceed. The 0.70 confidence floor, response contracts, reconciliation logic, retrieval, execution limits and approval rules remain unchanged. The examined held-out cases were not replayed or used as development fixtures. Expected labels, historical reports and execution artifacts remain preserved.
+
+Focused offline development verification passed 127 tests in 23.64 seconds. New regressions exercise the triage confidence boundary, omitted and supplied hints, database prerequisites, a dedicated synthetic email workflow with and without required diagnostic evidence, and an unknown CPU root cause versus a contradictory response. The email case with complete evidence reaches independent approval and executes zero remediation rounds. Model compliance, any live performance gain and full technical qualification remain unverified. The owner-approved NFR03 deferral and existing benchmark verdicts continue to apply. Live development testing requires separate approval.
+
+The complete offline regression command `.venv\Scripts\python.exe -m pytest -q --tb=short` passed **560 tests in 178.13 seconds**, with zero failures, skips or errors. Seven development regression cases were added.
+
 ## Known Limitations and Future Enhancements
 
 ### Owner-approved deferral of synchronous deadline correction

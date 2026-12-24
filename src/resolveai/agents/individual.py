@@ -53,8 +53,11 @@ def incident_data(context):
 
 
 def triage_payload(incident):
-    return {"title": incident["title"], "description": incident["description"], "target_id": incident["target_id"],
-            "reported_severity": incident["severity"], "reported_priority": incident["priority"]}
+    payload = {"title": incident["title"], "description": incident["description"], "target_id": incident["target_id"]}
+    for field in ("severity", "priority"):
+        if incident.get(field) is not None:
+            payload[f"reported_{field}"] = incident[field]
+    return payload
 
 
 def compact_tools(tools):
@@ -62,6 +65,15 @@ def compact_tools(tools):
              "parameters_example": {},
              "parameter_constraints": "Omit max_bytes for trusted derivation; if supplied, integer 1 to 1000000000 within eligible bytes and sufficient for below 85 percent"
              if tool.id == "clean_temporary_files" else "No parameters"} for tool in tools]
+
+
+def diagnostic_plan_payload(incident, knowledge, tools, category):
+    required = REQUIRED.get(category, ())
+    # Preserve alternatives and incident-text requirements from the existing assessment rules.
+    prerequisite_tools = {field.split(".", 1)[0] for requirement in required for field in requirement.split(" OR ")}
+    return {"incident": incident, "knowledge": knowledge, "tools": compact_tools(tools),
+            "mandatory_observations": list(required),
+            "supplemental_checks": [tool.id for tool in tools if tool.id not in prerequisite_tools]}
 
 
 def model_schema(schema, tools=(), target_id=None, *, observations=(), cited=(), category=None):
@@ -499,8 +511,9 @@ class DiagnosticAgent(ReasoningAgent):
             self.start(context)
             check_knowledge(context, knowledge, self.budget)
             tools = [tool for tool in self.registry.list_tools() if not tool.mutating and context.target_type in tool.target_types]
-            plan = self.generate(DIAGNOSTIC_PLAN, context, {"incident": incident_data(context), "knowledge": knowledge_data(knowledge),
-                "tools": compact_tools(tools)}, DiagnosticPlan, tools=tools,
+            plan = self.generate(DIAGNOSTIC_PLAN, context,
+                diagnostic_plan_payload(incident_data(context), knowledge_data(knowledge), tools, context.target_type),
+                DiagnosticPlan, tools=tools,
                 semantic=lambda output: validate_choices(output.tools, tools, context.incident.target_id))
             allowed = {tool.id for tool in tools}
             # Validate the full plan before executing even its first operation.

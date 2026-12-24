@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from resolveai.agents.contracts import Diagnosis, DiagnosticPlan, ResolutionDraft, TriageOutput
 from resolveai.agents.gateway import ExecutionBudget, Failure, LLMGateway, LLMRequest, OllamaTransport, TransportFailure
 from resolveai.agents.individual import (diagnosis_error, diagnosis_support_details, suspicious, CONFIDENCE_FLOOR, compact_tools,
-    model_schema, triage_payload, validate_triage_output, validate_choices, validate_diagnosis_output, validate_resolution_output, response_preflight)
+    diagnostic_plan_payload, model_schema, triage_payload, validate_triage_output, validate_choices, validate_diagnosis_output,
+    validate_resolution_output, response_preflight)
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION
 from resolveai.agents.references import observation_catalogue, article_catalogue, bind_reference_metadata
 from resolveai.agents.evidence_assessment import assessed_concerns, assess_evidence, model_agreement, safe_missing_fields, EvidenceStatus
@@ -88,7 +89,7 @@ def run_checks(settings, transport_factory, timeout_probe=False, *, diagnostic=N
     classified = {**incident, "category": category}
     checks = [
         (TRIAGE, TriageOutput, triage_payload(incident), (), lambda output: validate_triage_output(output, "SYN-target", incident)),
-        (DIAGNOSTIC_PLAN, DiagnosticPlan, {"incident": classified, "knowledge": knowledge, "tools": compact_tools(diagnostics)}, diagnostics,
+        (DIAGNOSTIC_PLAN, DiagnosticPlan, diagnostic_plan_payload(classified, knowledge, diagnostics, category), diagnostics,
             lambda output: validate_choices(output.tools, diagnostics, "SYN-target")),
         (DIAGNOSIS, Diagnosis, {"incident": classified, "observations": observations, "evidence_catalogue": observation_catalogue([observation])}, (),
             lambda output: validate_diagnosis_output(output, [observation])),
