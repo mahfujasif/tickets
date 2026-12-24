@@ -94,8 +94,16 @@ class Citation(Model):
     version: int = Field(ge=1)
 
 
+class AbstentionReason(StrEnum):
+    MISSING_EVIDENCE = "missing_evidence"
+    CONTRADICTORY_EVIDENCE = "contradictory_evidence"
+    UNSUPPORTED_ACTION = "unsupported_action"
+    UNRESOLVED_PRECONDITION = "unresolved_precondition"
+
+
 class ResolutionDraft(Model):
     action: ToolChoice | None
+    abstention_reason: AbstentionReason | None = None
     evidence_ids: list[Identifier] = Field(max_length=12)
     article_references: list[Citation] = Field(max_length=10)
     expected_outcome: Brief

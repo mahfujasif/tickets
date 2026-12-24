@@ -43,12 +43,15 @@ DIAGNOSIS = Prompt("diagnostic-interpretation", 8, "Interpret actual observation
     "A reported explicit error and a compatible abnormal observation can support a probable cause; a generic symptom with ambiguous or contradictory observations may require more evidence. "
     "Do not claim that a reported cause was directly observed. Keep missing_information when an essential fact is genuinely absent, and report honest confidence and contradictions."+BASE)
 
-RESOLUTION = Prompt("resolution-proposal", 5, "Propose at most one eligible remediation from the supplied catalogue. "
+RESOLUTION = Prompt("resolution-proposal", 6, "Propose at most one remediation supported by the supplied catalogue and current evidence. "
     "Use its tool ID and actual argument values. Target is bound by the application; omit target_id or use supplied target. "
     'For a tool without arguments use "parameters":{}; for temporary cleanup omit max_bytes to let the application calculate the smallest safe amount from selected evidence, '
     "or supply an integer that is supported by evidence and limits. Never copy schema definitions. Select evidence_ids exactly from evidence_catalogue and article_references by article_id from article_catalogue. "
     "Omit article version when one trusted version is available; omit verification_tools to bind the required tools for the selected action. Any supplied metadata must match the catalogue. Give expected outcome, risk and preconditions. Use null action if unsupported or insufficient. "
-    "Inspect downstream_requirements when supplied. Never invent authorisation values or claim verification before execution. No proposed action authorises execution; only independent policy can permit it."+BASE)
+    "For each candidate, inspect candidate_evidence.pre_action_diagnostics. Cite the supplied evidence_ids for each required check. Missing or stale checks cannot support a proposal. "
+    "The post_action_verification_tools describe fresh checks after execution. Current observations cannot prove the outcome. "
+    "Inspect downstream_requirements when supplied. If you abstain, set action to null and choose abstention_reason from the schema. "
+    "A proposal does not authorise execution. Independent policy checks eligibility and requires human approval where applicable. Never invent authorisation values."+BASE)
 
 
 def request(prompt, context, evidence):

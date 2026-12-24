@@ -1,5 +1,6 @@
 """Development-only regressions for agent guidance and existing safety gates."""
 import json
+from datetime import timedelta
 
 import pytest
 
@@ -10,13 +11,14 @@ from resolveai.agents.gateway import Failure, ScriptedTransport
 from resolveai.agents.individual import diagnostic_plan_payload, diagnosis_error, triage_payload
 from resolveai.agents.prompts import DIAGNOSIS
 from resolveai.integrations.sqlite_adapter import SQLiteIncidentAdapter
-from resolveai.models.domain import Category, IncidentInput, SimulatedTarget, Status, TargetState, ScenarioFixture
+from resolveai.models.domain import Category, IncidentInput, SimulatedTarget, Status, TargetState, ScenarioFixture, utc_now
 from resolveai.storage.database import Database
 from resolveai.tools.registry import ToolRegistry
 from resolveai.tools.simulator import SimulatorAdmin
 from resolveai.workflows.contracts import StartWorkflow
 from resolveai.workflows.service import WorkflowService
 from test_hybrid_assessment import SCOPE, observation
+from test_agents import prepared
 
 
 @pytest.mark.parametrize('confidence,error', [(.69, Failure.LOW_CONFIDENCE), (.70, None)])
@@ -148,6 +150,15 @@ def test_cpu_restart_collects_criticality_before_resolution(tmp_path, critical):
                 'contradictory': False, 'rationale': 'Observed CPU saturation'}
 
     def resolve(*args):
+        data = json.loads(args[1])['untrusted_evidence']
+        assert 'A proposal does not authorise execution' in args[0]
+        candidate, = data['candidate_evidence']
+        assert candidate['tool_id'] == 'restart_application_service'
+        assert candidate['post_action_verification_tools'] == ['check_application_health', 'check_cpu_utilisation']
+        by_tool = {item['tool_id']: item['result_id'] for item in data['observations']}
+        assert candidate['pre_action_diagnostics'] == [
+            {'tool_id': tool, 'status': 'satisfied', 'evidence_ids': [by_tool[tool]]}
+            for tool in candidate['post_action_verification_tools']]
         return resolution_reply(*args, action={'tool_id': 'restart_application_service', 'parameters': {}},
             verification_tools=['check_application_health', 'check_cpu_utilisation'])
 
@@ -160,3 +171,57 @@ def test_cpu_restart_collects_criticality_before_resolution(tmp_path, critical):
     assert result.budget['remediation_rounds'] == (0 if critical else 1)
     if not critical:
         assert result.validation.structured.verification.passed
+
+
+@pytest.mark.parametrize('condition', ['missing', 'stale'])
+def test_database_candidate_evidence_gap_records_bounded_abstention(tmp_path, condition):
+    def diagnose(instructions, evidence, schema, timeout):
+        catalogue = json.loads(evidence)['untrusted_evidence']['citation_catalogue']
+        selection = next(key for key, row in catalogue.items()
+                         if row['tool_id'] == 'inspect_connection_pool' and row['field'] == 'healthy')
+        return {'root_cause': 'unknown', 'hypothesis_code': 'database_pool_problem', 'confidence': .9,
+                'support': [{'observation_id': selection}], 'alternatives': [], 'missing_information': [],
+                'contradictory': False, 'rationale': 'The simulated pool is unhealthy'}
+
+    marker = 'Synthetic private draft rationale excluded from audit'
+
+    def abstain(instructions, evidence, schema, timeout):
+        data = json.loads(evidence)['untrusted_evidence']
+        candidate, = data['candidate_evidence']
+        pool, = data['observations']
+        assert candidate == {'tool_id': 'reset_database_pool', 'pre_action_diagnostics': [
+            {'tool_id': 'inspect_connection_pool', 'status': 'satisfied', 'evidence_ids': [pool['result_id']]},
+            {'tool_id': 'check_database_connectivity', 'status': 'missing', 'evidence_ids': []}],
+            'post_action_verification_tools': ['inspect_connection_pool', 'check_database_connectivity']}
+        return {'action': None, 'abstention_reason': 'missing_evidence', 'evidence_ids': [], 'article_references': [],
+                'expected_outcome': 'Human review', 'proposed_risk': 'MEDIUM', 'risks': [], 'preconditions': [],
+                'rationale': marker}
+
+    replies = [triage_reply(category='database_connection_failure',
+        symptoms=['Every connection slot is occupied and new database sessions fail']),
+        {'tools': [{'tool_id': 'inspect_connection_pool'}]}, diagnose, abstain]
+    db, _, _, context, _, transport, agents, _, knowledge = prepared(tmp_path, replies, fixture='SYN-18-00')
+    diagnostic = agents[2].run(context, knowledge.structured)
+    assert diagnostic.status == 'OK'
+    pool, connectivity = diagnostic.structured.observations
+    if condition == 'missing':
+        diagnostic = diagnostic.model_copy(update={'structured': diagnostic.structured.model_copy(
+            update={'observations': [pool]})})
+    else:
+        expired = connectivity.model_copy(update={'observed_at': utc_now()-timedelta(minutes=6)})
+        with db.transaction() as connection:
+            connection.execute('UPDATE diagnostic_results SET payload=? WHERE id=?',
+                (expired.model_dump_json(), connectivity.result_id))
+    result = agents[3].run(context, knowledge.structured, diagnostic)
+    assert result.error == (Failure.NO_ELIGIBLE_ACTION if condition == 'missing' else Failure.INVALID_OUTPUT)
+    assert result.structured is None
+    assert len(transport.calls) == (4 if condition == 'missing' else 3)
+    with db.transaction() as connection:
+        events = [json.loads(row[0]) for row in connection.execute('SELECT payload FROM audit_events')]
+    event, = [event for event in events if event['event_type'] == 'resolution_abstained']
+    assert json.loads(event['decision_summary']) == {
+        'reason': 'missing_evidence' if condition == 'missing' else 'stale_evidence',
+        'candidates': {'reset_database_pool': {
+            'inspect_connection_pool': 'satisfied', 'check_database_connectivity': condition}}}
+    assert marker not in json.dumps(events)
+    assert not any(event['event_type'] == 'policy_decision' for event in events)

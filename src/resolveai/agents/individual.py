@@ -593,6 +593,20 @@ class DiagnosticAgent(ReasoningAgent):
             return self.fail(context, started, Failure.INVALID_OUTPUT)
 
 
+def candidate_evidence(tools, category, observations, stale_tools=()):
+    candidates = []
+    for tool in tools:
+        required = required_diagnostics(tool.id, category)
+        checks = []
+        for name in required:
+            ids = [item.result_id for item in observations if item.tool_id == name]
+            checks.append({"tool_id": name, "status": "satisfied" if ids else "stale" if name in stale_tools else "missing",
+                           "evidence_ids": ids})
+        candidates.append({"tool_id": tool.id, "pre_action_diagnostics": checks,
+                           "post_action_verification_tools": list(required)})
+    return candidates
+
+
 class ResolutionAgent(ReasoningAgent):
     name, result_type = "resolution", ResolutionResult
 
@@ -601,6 +615,14 @@ class ResolutionAgent(ReasoningAgent):
         self.read_evidence, self.policy_preview = read_evidence, policy_preview
         self.registry = ToolRegistry()
 
+    def audit_abstention(self, context, reason, candidates, error):
+        summary = {"reason": reason, "candidates": {candidate["tool_id"]: {
+            check["tool_id"]: check["status"] for check in candidate["pre_action_diagnostics"]}
+            for candidate in candidates}}
+        self.logger.info(json.dumps({"timestamp": utc_now().isoformat(), "event_type": "resolution_abstained",
+            "agent": self.name, "ticket_id": context.incident.id, "workflow_id": context.workflow_id,
+            "correlation_id": context.correlation_id, "error": error, "decision_summary": json.dumps(summary)}))
+
     def run(self, context, knowledge, diagnostic):
         started = perf_counter()
         try:
@@ -608,24 +630,27 @@ class ResolutionAgent(ReasoningAgent):
             cited = check_knowledge(context, knowledge, self.budget)
             if not isinstance(diagnostic, DiagnosticAgentResult) or diagnostic.status != "OK" or not diagnostic.structured or not diagnostic.structured.diagnosis:
                 return self.fail(context, started, Failure.NO_ELIGIBLE_ACTION)
+            tools = [tool for tool in self.registry.list_tools() if tool.mutating and context.target_type in tool.target_types]
             observations = read_scoped_evidence(self, context, [item.result_id for item in diagnostic.structured.observations])
             selected = [item for item in observations if item.result_id in diagnostic.structured.diagnosis.evidence_ids]
             assessment = context_assessment(context, selected)
             if diagnosis_error(diagnostic.structured.diagnosis, observations, assessment) is not None:
                 return self.fail(context, started, Failure.INVALID_OUTPUT)
             concerns = assessed_concerns(assessment, diagnostic.structured.diagnosis, selected)
+            candidates = candidate_evidence(tools, context.target_type, observations)
             if unresolved_authorisation(concerns, observations):
+                self.audit_abstention(context, "unresolved_precondition", candidates, Failure.INSUFFICIENT_INFORMATION)
                 return self.fail(context, started, Failure.INSUFFICIENT_INFORMATION)
-            tools = [tool for tool in self.registry.list_tools() if tool.mutating and context.target_type in tool.target_types]
             draft = self.generate(RESOLUTION, context, {"incident": incident_data(context), "knowledge": knowledge_data(knowledge),
                 "downstream_requirements": [item.model_dump(mode="json") for item in concerns],
                 "observations": [item.model_dump(mode="json") for item in observations],
                 "evidence_catalogue": observation_catalogue(observations), "article_catalogue": article_catalogue(cited),
-                "tools": compact_tools(tools),
+                "tools": compact_tools(tools), "candidate_evidence": candidates,
                 "required_verification_tools": {tool.id: required_diagnostics(tool.id, context.target_type) for tool in tools}},
                 ResolutionDraft, tools=tools, observations=observations, cited=cited, semantic=lambda output: validate_resolution_output(output, tools,
                     context.incident.target_id, context.target_type, observations, cited))
             if draft.action is None:
+                self.audit_abstention(context, draft.abstention_reason or "unspecified", candidates, Failure.NO_ELIGIBLE_ACTION)
                 return self.fail(context, started, Failure.NO_ELIGIBLE_ACTION)
             choice = draft.action
             if (choice.tool_id not in {tool.id for tool in tools} or choice.target_id not in (None, context.incident.target_id)
@@ -657,6 +682,11 @@ class ResolutionAgent(ReasoningAgent):
                 rationale="Proposal validated against current deterministic policy; execution remains a separate application operation")
         except TransportFailure as exc:
             return self.fail(context, started, exc.code)
+        except EvidenceReferenceDenied as exc:
+            if exc.details[0]["reason"] == "stale":
+                candidates = candidate_evidence(tools, context.target_type, exc.current_observations, exc.stale_tools)
+                self.audit_abstention(context, "stale_evidence", candidates, Failure.INVALID_OUTPUT)
+            return self.fail(context, started, Failure.INVALID_OUTPUT)
         except (ValueError, StorageError):
             return self.fail(context, started, Failure.INVALID_OUTPUT)
 

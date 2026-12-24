@@ -144,6 +144,16 @@ The correction preserves the original description in each bounded retrieval quer
 
 Seven new offline regression cases cover original-description retrieval, valid and rejected citation IDs, and CPU prerequisite collection for both routine and critical targets. The complete offline suite passed **606 tests in 186.36 seconds** using `.venv\Scripts\python.exe -m pytest -q --tb=short`. Live model compliance with the revised citation format and improved end-to-end outcomes await a separately authorised run. The deferred synchronous deadline limitation remains.
 
+### Phase 08 Resolution Agent candidate evidence
+
+The subsequent owner-authorised six-case live repeat passed **4/6**. The routine database and CPU cases passed diagnosis, then returned a null proposal despite having the required read-only observations. Earlier run artifacts and verdicts are preserved.
+
+Resolution guidance version 6 lists the trusted observation IDs for each applicable candidate's pre-action diagnostic requirements. It separates those requirements from the new observations needed for post-action verification. A satisfied entry means a fresh scoped observation is present. Policy still decides whether the observation values and all other preconditions permit the action. Stale evidence still stops resolution before model dispatch or policy evaluation. The audit captures fixed reason codes and candidate check statuses for abstention or stale evidence. It excludes model rationale, raw responses and observation values.
+
+Development regressions cover complete evidence for routine and critical CPU cases, a missing database observation with justified abstention, and expiry of a persisted required observation. The critical fixture waits for independent approval with zero remediation. A new live repeat is required to establish whether the clearer candidate mapping changes model behaviour. The frozen retrieval configuration, thresholds, execution budgets, safety controls and synchronous deadline limitation remain in force.
+
+Focused agent and evidence checks passed **95 tests in 15.37 seconds**. The complete offline suite passed **608 tests in 150.96 seconds** using `.venv\Scripts\python.exe -m pytest -q --tb=short`. No live LLM or ServiceNow requests were made.
+
 ## Known Limitations and Future Enhancements
 
 ### Owner-approved deferral of synchronous deadline correction
