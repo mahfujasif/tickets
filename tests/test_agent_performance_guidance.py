@@ -10,7 +10,7 @@ from resolveai.agents.gateway import Failure, ScriptedTransport
 from resolveai.agents.individual import diagnostic_plan_payload, diagnosis_error, triage_payload
 from resolveai.agents.prompts import DIAGNOSIS
 from resolveai.integrations.sqlite_adapter import SQLiteIncidentAdapter
-from resolveai.models.domain import Category, IncidentInput, SimulatedTarget, Status, TargetState
+from resolveai.models.domain import Category, IncidentInput, SimulatedTarget, Status, TargetState, ScenarioFixture
 from resolveai.storage.database import Database
 from resolveai.tools.registry import ToolRegistry
 from resolveai.tools.simulator import SimulatorAdmin
@@ -71,7 +71,8 @@ def test_synthetic_mail_plan_preserves_approval_and_missing_evidence_gates(tmp_p
         data = json.loads(evidence)['untrusted_evidence']
         assert 'an abnormal observation from its supporting tool' in instructions
         assert 'unknown underlying cause' in instructions
-        item = data['observations'][-1]
+        tool = 'check_email_service_status' if include_mail_check else 'check_network_connectivity'
+        item = next(item for item in data['observations'] if item['tool_id'] == tool)
         field = 'available' if include_mail_check else 'reachable'
         return {'root_cause': 'unknown', 'hypothesis_code': 'email_unavailable', 'confidence': .88,
                 'support': [{'evidence_id': item['result_id'], 'field': field}], 'alternatives': [],
@@ -102,3 +103,60 @@ def test_cpu_condition_unknown_cause_and_genuine_contradiction_are_distinct():
     assert 'evidence that actually conflicts' in DIAGNOSIS.instructions
     assert diagnosis_error(model, [item], assessment) is None
     assert diagnosis_error(model.model_copy(update={'contradictory': True}), [item], assessment) == Failure.CONTRADICTORY_EVIDENCE
+
+
+def test_knowledge_retrieves_outage_from_original_description_when_extraction_is_sparse(tmp_path):
+    _, _, _, context, _, _, agents = build_case(tmp_path, responses=[
+        triage_reply(category='application_unavailability', symptoms=['HTTP 503', 'Synthetic portal outage'])])
+    context = context.model_copy(update={'incident': context.incident.model_copy(update={
+        'title': 'Application unavailable after worker exits',
+        'description': 'The portal returns HTTP 503. Its application process is stopped and the health probe fails.',
+    }), 'target_type': Category.APPLICATION})
+    triage = agents[0].run(context)
+    result = agents[1].run(context, triage)
+    assert result.status == 'OK'
+    assert result.structured.query.count('HTTP 503') == 1
+    assert 'application unavailability' in result.structured.query
+    assert 'Synthetic portal outage' in result.structured.query
+    evidence = result.structured.retrieval.evidence[0]
+    assert evidence.article_id == 'KB-service-stopped' and evidence.score >= result.structured.retrieval.threshold == .40
+
+
+@pytest.mark.parametrize('critical', [False, True])
+def test_cpu_restart_collects_criticality_before_resolution(tmp_path, critical):
+    db = Database(tmp_path / 'development-cpu.sqlite3')
+    adapter = SQLiteIncidentAdapter(db)
+    symptom = 'Worker process consumes 91 percent CPU and requests are delayed'
+    ticket = adapter.create_incident(IncidentInput(title=symptom, description=symptom,
+        target_id='SYN-dev-cpu', caller='SYN-dev-user'), 'SYN-dev-cpu-request')
+    fixture = ScenarioFixture(ticket_id='SYN-dev-cpu-request', lineage='worker-saturation',
+        target=SimulatedTarget(id=ticket.target_id, owner=ticket.caller, type=Category.CPU,
+            criticality='critical' if critical else 'routine',
+            state=TargetState(cpu_percent=91, service_healthy=False)),
+        diagnostic_evidence=['CPU saturation'])
+    SimulatorAdmin(db).initialize_fixture(ticket.id, fixture)
+
+    def diagnose(instructions, evidence, schema, timeout):
+        data = json.loads(evidence)['untrusted_evidence']
+        observed = {item['tool_id']: item['observations'] for item in data['observations']}
+        assert observed['check_application_health']['critical'] is critical
+        assert observed['check_cpu_utilisation']['cpu_percent'] == 91.0
+        selection = next(key for key, row in data['citation_catalogue'].items() if row['field'] == 'cpu_percent')
+        return {'root_cause': 'unknown', 'hypothesis_code': 'cpu_saturation', 'confidence': .88,
+                'support': [{'observation_id': selection}], 'alternatives': [],
+                'missing_information': ['check_application_health.critical'],
+                'contradictory': False, 'rationale': 'Observed CPU saturation'}
+
+    def resolve(*args):
+        return resolution_reply(*args, action={'tool_id': 'restart_application_service', 'parameters': {}},
+            verification_tools=['check_application_health', 'check_cpu_utilisation'])
+
+    transport = ScriptedTransport([triage_reply(category='high_cpu_utilisation', symptoms=[symptom]),
+        {'tools': [{'tool_id': 'check_cpu_utilisation'}]}, diagnose, resolve])
+    result = WorkflowService(db, transport, adapter=adapter).start(StartWorkflow(ticket_id=ticket.id))
+    assert result.incident_status == (Status.AWAITING_APPROVAL if critical else Status.CLOSED), result.failure
+    assert result.budget['llm_requests'] == 4
+    assert result.budget['tool_calls'] == (2 if critical else 5)
+    assert result.budget['remediation_rounds'] == (0 if critical else 1)
+    if not critical:
+        assert result.validation.structured.verification.passed

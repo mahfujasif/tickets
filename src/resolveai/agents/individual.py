@@ -5,7 +5,7 @@ import re
 from time import perf_counter
 
 from resolveai.agents.contracts import (
-    DiagnosticAgentResult, DiagnosticOutput, DiagnosticPlan, Diagnosis, Disposition,
+    DiagnosticAgentResult, DiagnosticOutput, DiagnosticPlan, Diagnosis, Disposition, ToolChoice,
     KnowledgeOutput, KnowledgeResult, ResolutionDraft, ResolutionOutput, ResolutionResult,
     TriageOutput, TriageResult, ValidationAgentResult, ValidationOutput,
 )
@@ -15,7 +15,7 @@ from resolveai.agents.evidence_assessment import assessed_concerns, assess_evide
 from resolveai.agents.evidence_requirements import requirements_for, unresolved_authorisation, EvidenceStage
 from resolveai.agents.cleanup import cleanup_fits
 from resolveai.agents.prompts import TRIAGE, DIAGNOSTIC_PLAN, DIAGNOSIS, RESOLUTION, request
-from resolveai.agents.references import (detail, reject, check_ids, observation_catalogue, article_catalogue,
+from resolveai.agents.references import (detail, reject, check_ids, observation_catalogue, citation_catalogue, article_catalogue,
     constrain_schema, bind_reference_metadata)
 from resolveai.models.domain import Category, Priority, Severity, new_id, utc_now
 from resolveai.rag.models import RetrievalRequest
@@ -362,11 +362,21 @@ class KnowledgeAgent(AgentBase):
             self.start(context)
             if not isinstance(triage, TriageResult) or triage.status != "OK" or not triage.structured:
                 return self.fail(context, started, Failure.INSUFFICIENT_INFORMATION)
-            query = redact(" ".join(triage.structured.symptoms) or context.incident.description)[:4000]
-            if suspicious(query):
+            category = triage.structured.category
+            sources = [context.incident.description, *triage.structured.symptoms]
+            if suspicious(" ".join(sources)):
                 return self.fail(context, started, Failure.SECURITY_CONCERN)
+            description = redact(context.incident.description).strip()
+            parts = [description]
+            if category != Category.UNKNOWN:
+                parts.append(category.value.replace("_", " "))
+            for symptom in triage.structured.symptoms:
+                symptom = redact(symptom).strip()
+                if symptom and all(symptom.casefold().rstrip(".") not in part.casefold() for part in parts):
+                    parts.append(symptom)
+            query = " ".join(parts)[:4000]
             response = self.retrieve(RetrievalRequest(query=query, incident_id=context.incident.id,
-                correlation_id=context.correlation_id, predicted_category=triage.structured.category))
+                correlation_id=context.correlation_id, predicted_category=category))
             if response.insufficient_evidence:
                 return self.finish(context, started, KnowledgeOutput(query=query, retrieval=response, articles=[]),
                     error=Failure.NO_KNOWLEDGE, disposition=Disposition.ESCALATE, rationale=response.reason)
@@ -521,9 +531,17 @@ class DiagnosticAgent(ReasoningAgent):
                 if choice.tool_id not in allowed or choice.target_id not in (None, context.incident.target_id):
                     return self.fail(context, started, Failure.INVALID_OUTPUT)
                 self.registry.validate_parameters(choice.tool_id, choice.parameters)
+            # Candidate actions are determined by the trusted registry and scoped target type.
+            required = dict.fromkeys(name for tool in self.registry.list_tools()
+                if tool.mutating and context.target_type in tool.target_types
+                for name in required_diagnostics(tool.id, context.target_type))
+            if not required.keys() <= allowed:
+                return self.fail(context, started, Failure.INVALID_OUTPUT)
+            selected_tools = {choice.tool_id for choice in plan.tools}
+            choices = [ToolChoice(tool_id=name) for name in required if name not in selected_tools]
             observations = []
             seen = set()
-            for choice in plan.tools:
+            for choice in (*plan.tools, *choices):
                 if choice.tool_id in seen:
                     continue
                 seen.add(choice.tool_id)
@@ -545,7 +563,8 @@ class DiagnosticAgent(ReasoningAgent):
                 validate_reported_evidence_consistency(output, trusted, context_assessment(context, selected))
             try:
                 interpretation = self.generate(DIAGNOSIS, context, {"incident": incident_data(context), "objective_assessment": objective.model_dump(mode="json"),
-                    "observations": [item.model_dump(mode="json") for item in trusted], "evidence_catalogue": observation_catalogue(trusted)}, Diagnosis, observations=trusted,
+                    "observations": [item.model_dump(mode="json") for item in trusted], "evidence_catalogue": observation_catalogue(trusted),
+                    "citation_catalogue": citation_catalogue(trusted)}, Diagnosis, observations=trusted,
                     semantic=validate_interpretation)
             except TransportFailure as exc:
                 return self.finish(context, started, DiagnosticOutput(observations=trusted, assessment=objective),

@@ -64,6 +64,38 @@ def test_smoke_selected_metadata_and_success_report():
     assert all(item["retry_decision"] == "success" for item in records if item.get("diagnostic") == "semantic")
 
 
+@pytest.mark.parametrize("selection,error", [
+    ("valid", None), ("unknown", Failure.INVALID_OUTPUT),
+    ("conflicting_field", Failure.INVALID_OUTPUT), ("unsupported", Failure.INSUFFICIENT_INFORMATION),
+])
+def test_observation_id_selection_is_bound_without_accepting_fabricated_support(tmp_path, selection, error):
+    def reply(instructions, evidence, schema, timeout):
+        data = json.loads(evidence)["untrusted_evidence"]
+        catalogue = data["citation_catalogue"]
+        spec = schema["$defs"]["ObservationCitation"]
+        assert spec["required"] == ["observation_id"]
+        assert set(spec["properties"]["observation_id"]["enum"]) == set(catalogue)
+        key = next(key for key, row in catalogue.items()
+                   if row["field"] == ("identity_verified" if selection == "unsupported" else "auth_ok"))
+        support = {"observation_id": key if selection != "unknown" else "fabricated:auth_ok"}
+        if selection == "conflicting_field":
+            support["field"] = "identity_verified"
+        result = selected_diagnosis(instructions, evidence, schema, timeout)
+        return {**result, "support": [support]}
+
+    replies = scripted_replies()
+    replies[2] = reply
+    _, _, _, context, _, _, agents, _, knowledge = prepared(tmp_path, replies)
+    result = agents[2].run(context, knowledge.structured)
+    assert result.error == error
+    if error is None:
+        diagnosis = result.structured.diagnosis
+        observation = result.structured.observations[0]
+        assert diagnosis.evidence_ids == [observation.result_id]
+        assert diagnosis.support[0].model_dump() == {
+            "evidence_id": observation.result_id, "field": "auth_ok", "value": False}
+
+
 @pytest.mark.parametrize("change,field,reason", [
     ({"evidence_ids": ["foreign-private-reference"]}, "evidence_ids", "unknown"),
     ({"article_references": [{"article_id": "KB-demo", "version": 999}]}, "article_references.version", "inconsistent"),

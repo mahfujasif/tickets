@@ -42,6 +42,12 @@ def observation_catalogue(observations):
     return [{"evidence_id": item.result_id, "tool_id": item.tool_id, "fields": item.observations} for item in observations]
 
 
+def citation_catalogue(observations):
+    return {f"{item.result_id}:{field}": {"evidence_id": item.result_id, "tool_id": item.tool_id,
+                                         "field": field, "value": item.observations[field]}
+            for item in observations for field in sorted(item.observations)}
+
+
 def article_catalogue(cited):
     return [{"article_id": identifier, "version": version} for identifier, version in sorted(cited)]
 
@@ -56,7 +62,8 @@ def constrain_schema(result, schema, observations, cited, tools, category):
         support = result["$defs"]["ObservationCitation"]
         support["properties"]["evidence_id"] = {"type": "string", "enum": ids}
         support["properties"]["field"] = {"type": "string", "enum": sorted({field for item in observations for field in item.observations})}
-        support["required"].remove("value")
+        support["properties"]["observation_id"] = {"type": "string", "enum": sorted(citation_catalogue(observations))}
+        support["required"] = ["observation_id"]
         props["evidence_ids"]["description"] = "Optional summary of selected support IDs; application derives it if omitted."
         result["required"].remove("evidence_ids")
     else:
@@ -92,11 +99,21 @@ def bind_reference_metadata(data, schema, observations, cited, tools, category, 
                   require=schema == Diagnosis or data.get("action") is not None, defer_format=True)
     if schema == Diagnosis:
         selected = []
+        catalogue = citation_catalogue(observations)
         support = data.get("support")
         if isinstance(support, list):
             for index, entry in enumerate(support):
                 if not isinstance(entry, dict):
                     continue
+                if "observation_id" in entry:
+                    selection = entry.pop("observation_id")
+                    if not isinstance(selection, str) or selection not in catalogue:
+                        reject("exact_observation_citation", detail("support.observation_id", "observation_field", "unknown", selection, "catalogue ID", index=index, allowed=False))
+                    for key in ("evidence_id", "field"):
+                        actual = catalogue[selection][key]
+                        if key in entry and entry[key] != actual:
+                            reject("exact_observation_citation", detail(f"support.{key}", "observation_field", "inconsistent", entry[key], "matching catalogue field", index=index, allowed=True))
+                        entry[key] = actual
                 identifier = entry.get("evidence_id")
                 field = entry.get("field")
                 if not isinstance(identifier, str) or identifier not in by_id:

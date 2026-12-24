@@ -160,7 +160,9 @@ def test_knowledge_incorrect_hint_and_no_evidence(tmp_path):
     result = agents[1].run(context, triage.model_copy(update={"structured": wrong}))
     assert result.status == "OK" and result.structured.retrieval.fallback_used
     unknown = triage.structured.model_copy(update={"symptoms": ["zzyzx quux"]})
-    result = agents[1].run(context, triage.model_copy(update={"structured": unknown}))
+    unknown_context = context.model_copy(update={"incident": context.incident.model_copy(
+        update={"description": "zzyzx quux"})})
+    result = agents[1].run(unknown_context, triage.model_copy(update={"structured": unknown}))
     assert result.error == Failure.NO_KNOWLEDGE and result.structured.retrieval.insufficient_evidence
 
 

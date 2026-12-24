@@ -136,6 +136,14 @@ Focused offline development verification passed 127 tests in 23.64 seconds. New 
 
 The complete offline regression command `.venv\Scripts\python.exe -m pytest -q --tb=short` passed **560 tests in 178.13 seconds**, with zero failures, skips or errors. Seven development regression cases were added.
 
+### Phase 08 development reliability correction
+
+The owner-authorised repeat of the six development scenarios passed **1/6 in 74.123 seconds**, compared with **2/6 in 81.185 seconds** in the prior run. The security case passed both runs. The repeated run performed 13 live model requests and nine read-only diagnostic calls, with no remediation and all 141 audit obligations recorded. The application case extracted only `HTTP 503`, which returned no candidate. Three diagnosis responses were rejected for an unknown citation field. The CPU case confirmed saturation, then stopped before the resolution model call because application criticality had not been observed. The retained live run and both historical benchmark verdicts are unchanged.
+
+The correction preserves the original description in each bounded retrieval query, adds the validated category and distinct extracted symptoms, and keeps the same TF-IDF index and 0.40 gate. Diagnostic interpretation now advertises exact IDs for individual persisted observation fields. The application resolves each ID to its scoped record, field and value before applying the existing evidence and hypothesis checks. The diagnostic executor validates the model's complete plan, then supplements it with missing policy-required read-only checks for applicable candidate actions. A CPU restart candidate receives the application-health check, including the target criticality observation. Added checks share the existing tool and deadline budgets. Model reasoning, action selection, independent approval and verification remain mandatory.
+
+Seven new offline regression cases cover original-description retrieval, valid and rejected citation IDs, and CPU prerequisite collection for both routine and critical targets. The complete offline suite passed **606 tests in 186.36 seconds** using `.venv\Scripts\python.exe -m pytest -q --tb=short`. Live model compliance with the revised citation format and improved end-to-end outcomes await a separately authorised run. The deferred synchronous deadline limitation remains.
+
 ## Known Limitations and Future Enhancements
 
 ### Owner-approved deferral of synchronous deadline correction

@@ -33,9 +33,9 @@ DIAGNOSTIC_PLAN = Prompt("diagnostic-plan", 3, "Select at most four distinct rel
     "The target is bound by the application; omit target_id or use the supplied target. Every diagnostic takes an empty parameters object {}. "
     'Example tool choice: {"tool_id":"check_network_connectivity","parameters":{}}. Copy argument VALUES only; never copy schema metadata. '
     "Do not propose mutation."+BASE)
-DIAGNOSIS = Prompt("diagnostic-interpretation", 7, "Interpret actual observations. Select support from evidence_catalogue: copy evidence_id and field exactly. "
-    "Each support item contains evidence_id and field from the same catalogue row. Omit value and evidence_ids to let the application bind the persisted scalar and derive selected IDs. "
-    "If supplied, these must exactly match the selected evidence and scalar values. Never invent IDs, fields, or values. "
+DIAGNOSIS = Prompt("diagnostic-interpretation", 8, "Interpret actual observations. Select support by copying observation_id keys exactly from citation_catalogue. "
+    'Each support item contains only the observation_id, for example {"observation_id":"<copy a key from citation_catalogue>"}. '
+    "The application binds the persisted evidence_id, field and scalar and derives evidence_ids. Never invent IDs, fields or values. "
     "Review objective_assessment as derived technical findings, then select your own hypothesis_code and supporting references. Use unknown when unsupported. Explain disagreement or unresolved concerns; never copy a finding as proof of a unique root cause. "
     "A confirmed technical condition can have an unknown underlying cause. Keep a supported condition hypothesis when the cause is unknown. Set contradictory only for evidence that actually conflicts with the finding, not for missing evidence, unknown cause, or checks required at a later stage. "
     "For a condition hypothesis cite an abnormal observation from its supporting tool, such as high cpu_percent for CPU saturation or healthy=false from inspect_connection_pool for a pool problem. Normal values and abnormalities from other tools may provide context but do not replace hypothesis-specific support. "
