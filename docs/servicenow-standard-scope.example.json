@@ -1,0 +1,25 @@
+{
+  "mode": "standard_create_only",
+  "approved_ids": [],
+  "revoked_ids": [],
+  "marker_field": "short_description",
+  "marker_value": "[ResolveAI Synthetic]",
+  "correlation_field": "correlation_id",
+  "collection_verified": false,
+  "create_allowed": false,
+  "journal_readable": false,
+  "state_codes": {
+    "NEW": "1",
+    "IN_PROGRESS": "2",
+    "ESCALATED": "3",
+    "RESOLVED": "6",
+    "CLOSED": "7"
+  },
+  "category_codes": {"password_reset": "access"},
+  "severity_codes": {"S3": "3"},
+  "priority_codes": {"P3": "3"},
+  "references": {"SYN-person-00": "", "SYN-escalation": ""},
+  "resolve_fields": {"close_code": "Workaround provided", "close_notes": "ResolveAI synthetic verification completed."},
+  "close_fields": {"close_code": "Workaround provided", "close_notes": "ResolveAI synthetic incident closed after verification."},
+  "escalation_fields": {}
+}

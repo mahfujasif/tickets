@@ -39,6 +39,7 @@ class Settings(Model):
     servicenow_max_retries: int = Field(default=1, ge=0, le=3)
     servicenow_scope_ids: str = ""
     servicenow_scope_file: Path | None = None
+    servicenow_windows_trust: bool = False
 
     @field_validator("simulation_mode")
     @classmethod

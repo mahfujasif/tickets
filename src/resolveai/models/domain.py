@@ -262,6 +262,7 @@ class RemoteUpdate(Model):
     attempts: int = Field(default=0, ge=0)
     status: ReconciliationStatus = ReconciliationStatus.PENDING
     error: str | None = None
+    instance_scope: str | None = None
     timestamp: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 

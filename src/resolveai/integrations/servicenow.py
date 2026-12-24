@@ -26,6 +26,7 @@ class RemoteError(StorageError):
 
 
 class Scope(Model):
+    mode: Literal['custom', 'standard_create_only'] = 'custom'
     approved_ids: set[str] = Field(default_factory=set)
     revoked_ids: set[str] = Field(default_factory=set)
     marker_field: str
@@ -44,11 +45,18 @@ class Scope(Model):
     escalation_fields: dict[str, str] = Field(default_factory=dict)
 
     def validate_scope(self):
-        for field in (self.marker_field, self.correlation_field):
-            if not re.fullmatch(r"u_[a-z0-9_]+", field):
-                raise Denied("Invalid scope field")
-        if self.marker_field == self.correlation_field or not safe_query(self.marker_value):
-            raise Denied("Invalid scope marker")
+        if self.standard:
+            if (self.marker_field, self.marker_value, self.correlation_field) != ('short_description', '[ResolveAI Synthetic]', 'correlation_id') or self.approved_ids:
+                raise Denied('Invalid standard create-only scope')
+            states = {Status.NEW: '1', Status.IN_PROGRESS: '2', Status.RESOLVED: '6', Status.CLOSED: '7', Status.ESCALATED: '3'}
+            if self.state_codes != states:
+                raise Denied('Standard lifecycle requires the approved incident state mapping')
+        else:
+            for field in (self.marker_field, self.correlation_field):
+                if not re.fullmatch(r"u_[a-z0-9_]+", field):
+                    raise Denied("Invalid scope field")
+            if self.marker_field == self.correlation_field or not safe_query(self.marker_value):
+                raise Denied("Invalid scope marker")
         if any(not valid_sys_id(value) for value in self.approved_ids | self.revoked_ids | set(self.references.values())):
             raise Denied("Invalid approved identifier")
         for mapping in (self.state_codes, self.category_codes, self.severity_codes, self.priority_codes):
@@ -57,6 +65,13 @@ class Scope(Model):
         for fields in (self.resolve_fields, self.close_fields, self.escalation_fields):
             if not set(fields) <= {"close_code", "close_notes", "hold_reason"}:
                 raise Denied("Unsupported lifecycle field")
+        if self.standard and any(not all(fields.get(key, '').strip() for key in ('close_code', 'close_notes'))
+                                 for fields in (self.resolve_fields, self.close_fields)):
+            raise Denied('Resolution and closure require code and notes')
+
+    @property
+    def standard(self):
+        return self.mode == 'standard_create_only'
 
 
 def valid_sys_id(value):
@@ -65,6 +80,10 @@ def valid_sys_id(value):
 
 def safe_query(value):
     return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,100}", value) is not None
+
+
+def owned_key(value):
+    return isinstance(value, str) and re.fullmatch(r'resolveai-[0-9a-f]{32}', value) is not None
 
 
 class ServiceNowRESTAdapter:
@@ -78,6 +97,8 @@ class ServiceNowRESTAdapter:
         configured_ids = {value.strip() for value in settings.servicenow_scope_ids.split(",") if value.strip()}
         if configured_ids and not scope.approved_ids <= configured_ids:
             raise Denied("Scope includes identifiers outside approved configuration")
+        if scope.standard and (configured_ids or verification_enabled):
+            raise Denied('Standard scope requires create-only access and trusted verification')
         self.settings = settings
         self.scope = scope
         self.db = db
@@ -86,6 +107,9 @@ class ServiceNowRESTAdapter:
         if isinstance(self.transport, requests.Session):
             self.transport.trust_env = False
         self.origin = settings.servicenow_instance_url.rstrip("/")
+        if transport is None and settings.servicenow_windows_trust:
+            from resolveai.integrations.servicenow_tls import WindowsTrustAdapter
+            self.transport.mount(self.origin + '/', WindowsTrustAdapter(self.origin))
         self.fields = {
             "sys_id", "number", "short_description", "description", "state", "sys_mod_count",
             "category", "impact", "priority", "assignment_group", "assigned_to", "caller_id",
@@ -108,6 +132,9 @@ class ServiceNowRESTAdapter:
             allowed = self.fields - {"sys_id", "number", "sys_mod_count"}
             if method == "GET" or not set(payload) <= allowed:
                 raise Denied("Unsupported incident fields")
+            if self.scope.standard and method == 'PATCH' and ('correlation_id' in payload or
+                    ('short_description' in payload and not self._marked(payload))):
+                raise Denied('Ownership markers cannot be changed')
         if sys_id is not None and not valid_sys_id(sys_id):
             raise Denied("Invalid remote identifier")
         url = self.origin + self.TABLE + ("/" + sys_id if sys_id else "")
@@ -149,7 +176,7 @@ class ServiceNowRESTAdapter:
             raise Denied("Remote identifier approval revoked")
         if sys_id and raw["sys_id"] != sys_id:
             raise RemoteError("IDENTITY_MISMATCH")
-        if raw.get(self.scope.marker_field) != self.scope.marker_value:
+        if not self._marked(raw) or (self.scope.standard and not owned_key(raw.get('correlation_id'))):
             raise Denied("Record outside synthetic scope")
         result = {}
         for name in self.fields:
@@ -170,6 +197,19 @@ class ServiceNowRESTAdapter:
             raise RemoteError("MISSING_FIELD")
         return result
 
+    def _marked(self, raw):
+        marker = raw.get(self.scope.marker_field)
+        return (isinstance(marker, str) and marker.startswith(self.scope.marker_value + ' ')
+                if self.scope.standard else marker == self.scope.marker_value)
+
+    def _title(self, title):
+        title = redact(title)
+        if self.scope.standard:
+            title = self.scope.marker_value + ' ' + title
+            if len(title) > 160:
+                raise Denied('Title exceeds incident field limit with synthetic prefix')
+        return title
+
     def _read(self, sys_id):
         return self._snapshot(self._request("GET", sys_id, params={"sysparm_fields": ",".join(sorted(self.fields))}), sys_id)
 
@@ -178,21 +218,33 @@ class ServiceNowRESTAdapter:
         configured = {value.strip() for value in self.settings.servicenow_scope_ids.split(",") if value.strip()}
         if configured and not self.scope.approved_ids <= configured:
             raise Denied("Scope includes identifiers outside approved configuration")
+        if self.scope.standard and configured:
+            raise Denied('Standard scope cannot designate existing records')
 
     def _mapping(self, connection, id):
         row = connection.execute("SELECT payload FROM incident_mappings WHERE incident_id=?", (id,)).fetchone()
         if not row:
             raise NotFound("Remote mapping is unavailable")
         mapping = IncidentMapping.model_validate_json(row["payload"])
-        if mapping.instance_scope != self.origin:
+        if mapping.instance_scope != self.origin or mapping.incident_id != id:
             raise Denied("Remote instance mismatch")
         self._validate_scope()
-        if mapping.snapshot.get(self.scope.marker_field) != self.scope.marker_value:
+        if not self._marked(mapping.snapshot):
             raise Denied("Remote scope marker changed")
         if mapping.sys_id in self.scope.revoked_ids or (mapping.designated and mapping.sys_id not in self.scope.approved_ids):
             raise Denied("Remote identifier approval revoked")
         if not mapping.designated and not (self.scope.collection_verified and self.scope.create_allowed):
             raise Denied("Created record scope revoked")
+        if self.scope.standard:
+            row = connection.execute("SELECT r.payload FROM remote_updates r JOIN incidents i ON i.id=r.ticket_id "
+                                     "WHERE i.id=? AND r.operation_id=i.request_id AND r.status='confirmed'", (id,)).fetchone()
+            create = RemoteUpdate.model_validate_json(row['payload']) if row else None
+            key = mapping.snapshot.get('correlation_id')
+            if (mapping.designated or not create or create.method != 'POST' or create.attempts != 1
+                    or create.instance_scope != self.origin or not owned_key(key) or create.desired.get('correlation_id') != key
+                    or create.expected.get('created_sys_id') != mapping.sys_id or create.expected.get('created_number') != mapping.number
+                    or mapping.snapshot.get('sys_id') != mapping.sys_id or mapping.snapshot.get('number') != mapping.number):
+                raise Denied('Confirmed ownership evidence unavailable')
         return mapping
 
     def _incident(self, connection, id):
@@ -215,11 +267,21 @@ class ServiceNowRESTAdapter:
         connection.execute("INSERT INTO incident_mappings VALUES(?,?,?,?) ON CONFLICT(incident_id) DO UPDATE SET payload=excluded.payload",
                            (incident.id, self.origin, mapping.sys_id, mapping.model_dump_json()))
 
-    def _decode(self, incident, snapshot):
+    def _decode(self, incident, snapshot, update=None):
         states = {value: key for key, value in self.scope.state_codes.items()}
         if snapshot["state"] not in states:
             raise RemoteError("UNMAPPED_STATE")
-        changes = {"title": snapshot["short_description"], "description": snapshot["description"],
+        if self.scope.standard and states[snapshot['state']] == Status.ESCALATED:
+            group = self.scope.references.get('SYN-escalation')
+            desired = update.desired if update else {}
+            escalating = desired.get('state') == snapshot['state'] and desired.get('assignment_group') == group
+            note = desired.get('work_notes') if escalating else incident.escalation_reason
+            if not (group and snapshot['assignment_group'] == group and note
+                    and self.scope.journal_readable and snapshot['work_notes'].count(note) == 1
+                    and (escalating or incident.status == Status.ESCALATED)):
+                raise Conflict('On Hold lacks confirmed escalation evidence')
+        title = snapshot['short_description'].removeprefix(self.scope.marker_value + ' ') if self.scope.standard else snapshot['short_description']
+        changes = {"title": title, "description": snapshot["description"],
                    "status": states[snapshot["state"]], "remote_sys_id": snapshot["sys_id"],
                    "remote_number": snapshot["number"]}
         for field, remote, codes in (("category", "category", self.scope.category_codes),
@@ -264,9 +326,15 @@ class ServiceNowRESTAdapter:
 
     def _collection(self, extra="", page=1, size=50):
         self._validate_scope()
-        if not self.scope.collection_verified:
+        if not self._collection_permitted(extra, page, size):
             raise Denied("Collection scope is not verified")
-        query = f"{self.scope.marker_field}={self.scope.marker_value}" + extra + "^ORDERBYsys_id"
+        if self.scope.standard:
+            key = extra.removeprefix('^correlation_id=')
+            if page != 1 or size != 2 or not extra.startswith('^correlation_id=') or not owned_key(key):
+                raise Denied('Only exact owned-key lookup is supported')
+            query = f'correlation_id={key}^ORDERBYsys_id'
+        else:
+            query = f"{self.scope.marker_field}={self.scope.marker_value}" + extra + "^ORDERBYsys_id"
         result = self._request("GET", params={"sysparm_query": query, "sysparm_limit": size,
                                                "sysparm_offset": (page-1)*size,
                                                "sysparm_fields": ",".join(sorted(self.fields))})
@@ -282,6 +350,15 @@ class ServiceNowRESTAdapter:
                 if any(item.get(field) != value for item in snapshots):
                     raise RemoteError("FILTER_MISMATCH")
         return snapshots
+
+    def _collection_permitted(self, extra, page, size):
+        return self.scope.collection_verified
+
+    def _create_permitted(self, request_id):
+        return self.scope.create_allowed and self.scope.collection_verified
+
+    def _journal_permitted(self, update):
+        return self.scope.journal_readable
 
     @audited
     def get_incident(self, id):
@@ -331,7 +408,7 @@ class ServiceNowRESTAdapter:
             raise Conflict("Remote update requires reconciliation")
         update = RemoteUpdate(operation_id=operation_id, ticket_id=incident.id, correlation_id=operation_id,
                               method=method, desired=desired, expected=expected, digest=digest,
-                              verification_id=verification_id)
+                              verification_id=verification_id, instance_scope=self.origin if self.scope.standard else None)
         connection.execute("INSERT INTO remote_updates VALUES(?,?,?,?)",
                            (operation_id, incident.id, update.status, update.model_dump_json()))
         self.local.audit(connection, incident.id, "remote_intent", operation_id, "pending")
@@ -355,9 +432,11 @@ class ServiceNowRESTAdapter:
             return True
 
     def _confirm(self, update, snapshot):
+        if update.instance_scope != (self.origin if self.scope.standard else None):
+            raise Denied('Remote intent scope mismatch')
         for key, value in update.desired.items():
             if key == "work_notes":
-                if not self.scope.journal_readable or snapshot.get(key, "").count(value) != 1:
+                if not self._journal_permitted(update) or snapshot.get(key, "").count(value) != 1:
                     raise RemoteError("NOTE_UNCONFIRMED", True)
             elif snapshot.get(key) != value:
                 raise RemoteError("READBACK_MISMATCH", True)
@@ -366,7 +445,11 @@ class ServiceNowRESTAdapter:
             stored = connection.execute("SELECT status FROM remote_updates WHERE operation_id=?",
                                         (update.operation_id,)).fetchone()
             if stored and stored["status"] == ReconciliationStatus.CONFIRMED:
+                if self.scope.standard:
+                    self._mapping(connection, incident.id)
                 return incident
+            if self.scope.standard and (not stored or stored['status'] not in ('sent', 'uncertain') or update.attempts != 1):
+                raise Denied('Remote intent was not dispatched')
             if update.method == "PATCH":
                 mapping = self._mapping(connection, incident.id)
                 if snapshot["sys_id"] != mapping.sys_id or snapshot["number"] != mapping.number:
@@ -374,7 +457,7 @@ class ServiceNowRESTAdapter:
                 for field, value in update.expected.items():
                     if field not in update.desired and field not in {"sys_mod_count", "state"} and snapshot.get(field) != value:
                         raise Conflict("Unexpected concurrent remote field change")
-            decoded = self._decode(incident, snapshot)
+            decoded = self._decode(incident, snapshot, update)
             if decoded.status != incident.status:
                 if update.desired.get("state") != snapshot["state"]:
                     raise RemoteError("UNEXPECTED_STATE_CHANGE", True)
@@ -396,6 +479,8 @@ class ServiceNowRESTAdapter:
                 self.local.note(connection, incident.id, update.desired["work_notes"],
                                 update.operation_id, "status" if "state" in update.desired else "work")
             update.status = ReconciliationStatus.CONFIRMED
+            if self.scope.standard and update.method == 'POST':
+                update.expected = {'created_sys_id': snapshot['sys_id'], 'created_number': snapshot['number']}
             update.updated_at = utc_now()
             connection.execute("UPDATE remote_updates SET status=?,payload=? WHERE operation_id=?",
                                (update.status, update.model_dump_json(), update.operation_id))
@@ -403,6 +488,8 @@ class ServiceNowRESTAdapter:
             return result
 
     def _dispatch(self, update, sys_id=None):
+        if update.instance_scope != (self.origin if self.scope.standard else None):
+            raise Denied('Remote intent scope mismatch')
         update.attempts += 1
         if not self._record(update, ReconciliationStatus.SENT):
             return self.reconcile(update.operation_id)
@@ -414,6 +501,8 @@ class ServiceNowRESTAdapter:
             raise
         try:
             snapshot = self._snapshot(raw, sys_id)
+            if self.scope.standard and update.method == 'POST' and snapshot['correlation_id'] != update.desired['correlation_id']:
+                raise RemoteError('CREATE_IDENTITY_MISMATCH', True)
             return self._confirm(update, self._read(snapshot["sys_id"]))
         except (RemoteError, Denied, Conflict, ValueError) as exc:
             self._record(update, ReconciliationStatus.UNCERTAIN, getattr(exc, "code", "UNCONFIRMED"))
@@ -422,14 +511,15 @@ class ServiceNowRESTAdapter:
     @audited
     def create_incident(self, input: IncidentInput, request_id):
         self._validate_scope()
-        if not self.scope.create_allowed or not self.scope.collection_verified:
+        if not self._create_permitted(request_id):
             raise Denied("Creation scope is not verified")
         TypeAdapter(Identifier).validate_python(request_id)
         if input.caller not in self.scope.references or Status.NEW not in self.scope.state_codes:
             raise Denied("Creation mappings unavailable")
-        desired = {"short_description": redact(input.title), "description": redact(input.description),
-                   "caller_id": self.scope.references[input.caller], "state": self.scope.state_codes[Status.NEW],
-                   self.scope.marker_field: self.scope.marker_value, self.scope.correlation_field: request_id}
+        desired = {"short_description": self._title(input.title), "description": redact(input.description),
+                   "caller_id": self.scope.references[input.caller], "state": self.scope.state_codes[Status.NEW]}
+        if not self.scope.standard:
+            desired.update({self.scope.marker_field: self.scope.marker_value, self.scope.correlation_field: request_id})
         with self.db.transaction() as connection:
             row = connection.execute("SELECT payload,request_digest FROM incidents WHERE request_id=?", (request_id,)).fetchone()
             if row:
@@ -438,16 +528,32 @@ class ServiceNowRESTAdapter:
                     raise Conflict("Request belongs to another backend")
                 if row["request_digest"] != request_digest(input):
                     raise Conflict("Request ID reused with a conflicting or unverified original payload")
+                if self.scope.standard:
+                    saved = connection.execute('SELECT payload FROM remote_updates WHERE operation_id=? AND ticket_id=?',
+                                               (request_id, incident.id)).fetchone()
+                    if not saved:
+                        raise Conflict('Owned create intent unavailable')
+                    prior = RemoteUpdate.model_validate_json(saved['payload'])
+                    if prior.method != 'POST' or prior.instance_scope != self.origin or not owned_key(prior.desired.get('correlation_id')):
+                        raise Conflict('Owned create intent unavailable')
+                    desired['correlation_id'] = prior.desired['correlation_id']
             else:
                 incident = Incident(**{**input.model_dump(), "title": redact(input.title),
                                       "description": redact(input.description)}, number="REMOTE-" + new_id(),
                                     backend=Backend.SERVICENOW)
                 self.local.insert(connection, incident, request_id, request_digest(input))
+                if self.scope.standard:
+                    desired['correlation_id'] = 'resolveai-' + new_id().replace('-', '')
             update, fresh = self._intent(connection, incident, request_id, "POST", desired, {})
         if not fresh:
             return self.reconcile(request_id)
-        existing = self._collection(f"^{self.scope.correlation_field}={request_id}", size=2)
-        if len(existing) == 1:
+        try:
+            existing = self._collection(f"^{self.scope.correlation_field}={desired[self.scope.correlation_field]}", size=2)
+        except (RemoteError, Denied) as exc:
+            if self.scope.standard and (isinstance(exc, Denied) or exc.code in ('FILTER_MISMATCH', 'INVALID_PAGE_ORDER', 'UNBOUNDED_RESPONSE', 'INVALID_ID')):
+                self._record(update, ReconciliationStatus.CONFLICT, 'CREATE_LOOKUP_CONFLICT')
+            raise
+        if len(existing) == 1 and not self.scope.standard:
             return self._confirm(update, existing[0])
         if existing:
             self._record(update, ReconciliationStatus.CONFLICT, "DUPLICATE_REMOTE_KEY")
@@ -461,16 +567,21 @@ class ServiceNowRESTAdapter:
             if not row:
                 raise NotFound("Remote operation unavailable")
             update = RemoteUpdate.model_validate_json(row["payload"])
+            if update.instance_scope != (self.origin if self.scope.standard else None):
+                raise Denied('Remote intent scope mismatch')
             if update.status == ReconciliationStatus.CONFIRMED:
                 self._mapping(connection, update.ticket_id)
                 return self._incident(connection, update.ticket_id)
             if update.status in (ReconciliationStatus.CONFLICT, ReconciliationStatus.FAILED):
                 raise Conflict("Remote operation requires manual review")
+            if self.scope.standard and update.status == ReconciliationStatus.PENDING:
+                raise Conflict('Undispatched intent requires manual review')
             mapping = self._mapping(connection, update.ticket_id) if update.method == "PATCH" else None
         if mapping:
             snapshot = self._read(mapping.sys_id)
         else:
-            matches = self._collection(f"^{self.scope.correlation_field}={update.operation_id}", size=2)
+            key = update.desired['correlation_id'] if self.scope.standard else update.operation_id
+            matches = self._collection(f"^{self.scope.correlation_field}={key}", size=2)
             if len(matches) != 1:
                 raise RemoteError("CREATE_OUTCOME_UNCERTAIN", True)
             snapshot = matches[0]
@@ -507,7 +618,7 @@ class ServiceNowRESTAdapter:
             if value is None:
                 raise Denied("Cannot clear mapped field")
             if key in ("title", "description"):
-                desired["short_description" if key == "title" else key] = redact(value)
+                desired["short_description" if key == "title" else key] = self._title(value) if key == 'title' else redact(value)
             else:
                 remote, codes = {"category": ("category", self.scope.category_codes),
                                  "severity": ("impact", self.scope.severity_codes),
@@ -568,8 +679,8 @@ class ServiceNowRESTAdapter:
 
     @audited
     def escalate_incident(self, id, reason, group, expected_version):
-        if group not in self.scope.references:
+        if group not in self.scope.references or (self.scope.standard and group != 'SYN-escalation'):
             raise Denied("Assignment mapping unavailable")
         return self._transition(id, Status.ESCALATED, expected_version,
                                 extra={**self.scope.escalation_fields, "assignment_group": self.scope.references[group],
-                                       "work_notes": f"[{new_id()}] {redact(reason)}"})
+                                       "work_notes": f"[{new_id()}] {'ResolveAI escalation: ' if self.scope.standard else ''}{redact(reason)}"})
