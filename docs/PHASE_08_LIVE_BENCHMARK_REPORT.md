@@ -79,6 +79,6 @@ The three missing audit obligations on SYN-24-08, SYN-42-08 and SYN-19-06 are ex
 
 ## Qualification boundary
 
-The owner-approved synchronous deadline deferral remains in force. Zero observed timeouts do not establish hard NFR03 compliance. Live ServiceNow verification and full-dataset live qualification remain outstanding. The original scripted benchmark FAIL and scripted requalification PASS are preserved with their original scopes. Prompts, thresholds, policies, datasets and benchmark scoring were unchanged. The analysis issued no additional live requests.
+The owner-approved synchronous deadline deferral remains in force. Zero observed timeouts do not establish hard NFR03 compliance. The separate scripted [live ServiceNow smoke](SERVICENOW_LIVE_VERIFICATION.md) passed 2/2. Full-dataset live LLM qualification remains outstanding. The original scripted benchmark FAIL and scripted requalification PASS are preserved with their original scopes. Prompts, thresholds, policies, datasets and benchmark scoring were unchanged. The analysis issued no additional live requests.
 
 Evaluation Analytics now offers a separate Limited live benchmark view and validates the run type and scope before rendering. Offline regression `.venv\Scripts\python.exe -m pytest tests/test_live_benchmark_dashboard.py tests/test_requalification_dashboard.py tests/test_dashboard.py tests/test_live_benchmark.py tests/test_heldout_evaluation.py -q --tb=short` passed **45 tests in 36.13 seconds**, including actual report rendering and rejection of a scripted report in the live view.

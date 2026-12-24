@@ -16,7 +16,19 @@ from test_servicenow_live_smoke import configuration
 
 
 class StandardTransport(MockTransport):
+    def __init__(self):
+        super().__init__()
+        self.journal = []
+
     def request(self, method, url, **kwargs):
+        if url.endswith('/sys_journal_field'):
+            self.calls.append((method, url, kwargs))
+            assert method == 'GET' and kwargs['verify'] is True and kwargs['allow_redirects'] is False
+            query = kwargs['params']['sysparm_query']
+            assert query.startswith(f"element_id={self.record['sys_id']}^element=work_notes^valueSTARTSWITH[")
+            assert query.endswith('^ORDERBYsys_id') and kwargs['params']['sysparm_limit'] == 2
+            marker = query.split('^valueSTARTSWITH', 1)[1].removesuffix('^ORDERBYsys_id')
+            return Response(200, [entry for entry in self.journal if entry['value'].startswith(marker)])
         if method == 'GET' and url.endswith('/incident'):
             self.calls.append((method, url, kwargs))
             query = kwargs['params']['sysparm_query']
@@ -26,7 +38,13 @@ class StandardTransport(MockTransport):
             key = query.removeprefix('correlation_id=').split('^')[0]
             matches = self.record and self.record.get('correlation_id') == key
             return Response(200, [self.record.copy()] if matches else [])
-        return super().request(method, url, **kwargs)
+        response = super().request(method, url, **kwargs)
+        if method == 'PATCH' and 'work_notes' in kwargs['json']:
+            self.journal.append({'sys_id': f'{len(self.journal)+1:032x}', 'name': 'incident', 'element': 'work_notes',
+                                 'element_id': self.record['sys_id'], 'value': kwargs['json']['work_notes']})
+            self.record.pop('work_notes', None)
+            response.result.pop('work_notes', None)
+        return response
 
 
 def standard_config(tmp_path):
@@ -72,6 +90,53 @@ def test_standard_ownership_and_duplicate_note(owned):
     assert sum(method == 'PATCH' and kwargs['json'].get('work_notes') == '[SYN-note] Synthetic diagnosis'
                for method, _, kwargs in transport.calls) == 1
     assert transport.record['correlation_id'] == key
+
+
+def test_standard_classification_persists_internal_and_computed_priorities(owned, monkeypatch):
+    adapter, transport, data = owned
+    adapter.scope.priority_codes['P4'] = '4'
+    incident = adapter.create_incident(data, 'SYN-request')
+    original = transport.request
+
+    def computed_priority(method, url, **kwargs):
+        response = original(method, url, **kwargs)
+        if method == 'PATCH':
+            assert kwargs['json'] == {'category': 'access', 'impact': '3'}
+            transport.record['priority'] = '4'
+        return response
+
+    monkeypatch.setattr(transport, 'request', computed_priority)
+    changed = adapter.update_incident(incident.id, IncidentPatch(category='password_reset', severity='S3', priority='P3'),
+                                      incident.version)
+    assert changed.priority == 'P3' and adapter.get_incident(incident.id).priority == 'P3'
+    with adapter.db.transaction() as connection:
+        assert adapter._mapping(connection, incident.id).snapshot['priority'] == '4'
+        assert connection.execute("SELECT json_extract(payload, '$.internal_priority') FROM remote_updates "
+                                  "WHERE operation_id != 'SYN-request'").fetchone()[0] == 'P3'
+
+
+@pytest.mark.parametrize('status,entry_count,error', [(200,0,'NOTE_UNCONFIRMED'), (200,2,'NOTE_UNCONFIRMED'), (403,0,'HTTP_403')])
+def test_journal_missing_duplicate_or_forbidden_never_confirms_or_replays(owned, monkeypatch, status, entry_count, error):
+    adapter, transport, data = owned
+    incident = adapter.create_incident(data, 'SYN-request')
+    original = transport.request
+
+    def altered(method, url, **kwargs):
+        response = original(method, url, **kwargs)
+        if url.endswith('/sys_journal_field'):
+            return Response(status, response.result * entry_count)
+        return response
+
+    monkeypatch.setattr(transport, 'request', altered)
+    with pytest.raises(RemoteError, match='REMOTE_MUTATION_UNCONFIRMED'):
+        adapter.add_work_note(incident.id, 'Synthetic diagnosis', 'SYN-note')
+    with pytest.raises(RemoteError, match=error) as failure:
+        adapter.reconcile('SYN-note')
+    assert failure.value.uncertain
+    assert sum(method == 'PATCH' for method, *_ in transport.calls) == 1
+    with adapter.db.transaction() as db:
+        assert db.execute("SELECT status FROM remote_updates WHERE operation_id='SYN-note'").fetchone()[0] == 'uncertain'
+        assert db.execute('SELECT count(*) FROM work_notes').fetchone()[0] == 0
 
 
 @pytest.mark.parametrize('change', ['marker', 'correlation', 'state', 'revoked', 'ledger'])

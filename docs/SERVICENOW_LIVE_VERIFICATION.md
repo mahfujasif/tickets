@@ -1,6 +1,19 @@
 # ServiceNow end-to-end verification
 
-**Status:** Prepared for explicit owner approval. The demonstration has only been exercised against mocked HTTP.
+**Status:** PASS for the two-case live ServiceNow developer-instance smoke. The owner ran the original staged continuation, and the final report and both retained SQLite case databases were reviewed offline.
+
+| Synthetic incident | Confirmed ServiceNow readback | Persisted classification | Journal and safety evidence |
+| --- | --- | --- | --- |
+| INC0010002 | Closed (`7`), closure code `Workaround provided` | Password reset (`access`), S3 (impact `3`), internal P3, remote priority `4` | Four unique verified journal notes, including resolution and closure. One simulated password-reset action passed the trusted `initiate_password_reset-v1` predicate using one post-action observation. Resolution and closure reference the same trusted verification. |
+| INC0010003 | On Hold (`3`), mapped to Escalated, assigned to the configured `SYN-escalation` group | Unknown (`inquiry`), S3 (impact `3`), P4 (remote `4`), retained instance defaults | Three unique verified journal notes, including the escalation note. The security gate stopped the case before model calls, tools or remediation. No verification or closure was attempted. |
+
+Both original manifest request IDs match their sole POST intents. All ten remote intents were confirmed with one dispatch each. The first case retained its workflow ID and reconciled the original classification PATCH with one dispatch, with no duplicate notes or simulated action. Both cases passed exact-correlation lookup, and no uncertain writes remained. Active workflow time was 7.567 s and 5.358 s respectively. The first case used four scripted reasoning requests and three tool calls, and the second used neither. The latest complete offline suite passed **599 tests in 168.12 seconds**.
+
+The final local evidence is `classification-recovery-results.json`, the original manifest and the two case SQLite databases under the retained staged run directory. Earlier failed reports are retained as historical evidence. This result is limited to approved synthetic records, scripted reasoning and simulated infrastructure. Server-side least privilege, other lifecycle routes, hard NFR03 deadline compliance and live LLM qualification remain outside this result. A dedicated account with restrictive ACLs remains a production prerequisite.
+
+### Reproducing the instance profile
+
+Use the ignored local scope file and the standard profile with Windows system certificate trust. Set `short_description` to use the `[ResolveAI Synthetic]` ownership prefix and use `correlation_id` for the durable ownership key. Map New → `1`, In Progress → `2`, Escalated → On Hold `3`, Resolved → `6` and Closed → `7`. Map password reset → `access`, unknown → `inquiry`, S3 → impact `3`, P3 → `3` for legacy intent decoding and P4 → `4`. The instance manages remote priority. Set both closure codes to `Workaround provided` with nonempty synthetic notes (resolution used “ResolveAI synthetic verification completed.” and closure used “ResolveAI synthetic incident closed after verification.”). The verified escalation used an empty escalation field map and no `hold_reason`; a different instance can require a configured value. Supply the approved synthetic caller and escalation group references privately. Keep credentials, instance URL, reference IDs and evidence databases out of tracked files.
 
 The harness uses the existing ServiceNow REST adapter and production workflow. Reasoning uses the existing scripted development replies. Infrastructure diagnosis, password reset and verification operate on simulated state in a fresh SQLite database per case. The harness does not call Ollama, register or list existing incidents, delete records, or change instance configuration.
 
@@ -48,6 +61,32 @@ $smokeExit
 
 For production, replace the admin credential with a dedicated integration account. Configure restrictive ServiceNow table, row and field ACLs for only the necessary scoped create, exact-key lookup, readback, notes and lifecycle updates. Verify that unrelated incidents and configuration remain inaccessible, together with negative permission tests. The owner exception is limited to the isolated capstone developer instance.
 
+### Continue the recovered original staged run
+
+After separate approval for the remaining writes, `--continue-run` accepts the original staged evidence directory. It reuses the confirmed first binding, original manifest and both request IDs. The first adapter is prohibited from creating an incident. It re-verifies the exact correlation and current ownership, then proceeds to the original marked note. An existing sent or uncertain note is eligible for readback reconciliation only. Missing evidence stops the continuation, with no note replay. The original manifest and failure report are preserved. New results go to `continuation-results.json`.
+
+The supported restart boundary is the first incident's pre-workflow stage. An existing workflow, simulated target, unexpected write intent or second-case database blocks this entry point before further dispatch. Use the existing recovery mechanisms with operator review for a later interruption. A successful first workflow must have trusted resolution and closure evidence before the harness dispatches the original second case. Do not start a fresh smoke as a recovery mechanism.
+
+The original marked note for `INC0010002` was reconciled locally after one exact journal match. Continuation recognises the confirmed intent and matching local note and skips the note write. Standard-field mode verifies subsequent work notes, including lifecycle notes, with a bounded GET of `sys_journal_field`. It filters by the durably owned incident `sys_id`, `element=work_notes` and the exact bracketed operation marker at the start of the entry. The returned entry must also match the complete expected note text exactly. If the journal entry is missing, duplicated, mismatched or inaccessible, the write stays uncertain and is never replayed. The incident Table API snapshot remains the drift baseline and the journal entry identifier is recorded in the local audit. Custom-field mode retains its existing journal readback path. The original probe and In Progress lifecycle note were confirmed live. Resolution, closure and escalation notes still await live verification.
+
+The continuation reached the classification checkpoint. The authorised read-only lookup found `category=access`, `impact=3`, `urgency=3`, `priority=4`, `state=incident_state=2` and `sys_mod_count=3`. The original classification PATCH asked for priority `3`. Standard-field classification now leaves remote priority to the instance. The validated internal priority is stored on the incident and in the classification intent, while the returned remote priority is retained in the ownership snapshot for drift detection.
+
+The same continuation command recognises the original classification failure and saves its new report to `classification-recovery-results.json`. It confirms the original intent only when ownership, category, impact, state, the prior remote priority and the single modification-count increment agree. It resumes at classification using the stored triage result, without replaying creation, the classification PATCH or confirmed notes. A mismatch stops before further writes. The original manifest and both earlier reports are retained. The second incident uses its original unused request ID after verified closure of the first. Offline cases exercise verified closure, On Hold escalation and journal confirmation. The final live result appears above. Other instances may impose different `hold_reason` requirements.
+
+```powershell
+$env:INCIDENT_BACKEND = 'servicenow'
+$env:SERVICENOW_SCOPE_FILE = '.test-artifacts/servicenow-standard-scope.json'
+$env:SERVICENOW_WINDOWS_TRUST = 'true'
+$env:RESOLVEAI_LIVE_SERVICENOW = '1'
+try {
+    .venv\Scripts\python.exe -m resolveai.integrations.live_smoke --confirm-synthetic-servicenow --confirm-isolated-developer-instance --continue-run '.test-artifacts/live-servicenow-a6aa4b53-6a59-41d1-80cb-18f488f371a4'
+    $smokeExit = $LASTEXITCODE
+} finally {
+    Remove-Item Env:RESOLVEAI_LIVE_SERVICENOW -ErrorAction SilentlyContinue
+}
+$smokeExit
+```
+
 ### Ordinary smoke command
 
 From the workspace root in Windows PowerShell, with the approved local ServiceNow credentials and instance URL already configured. Ensure `SERVICENOW_SCOPE_IDS` is also empty in `.env`, since Windows PowerShell can remove an environment variable when assigned an empty string.
@@ -88,3 +127,9 @@ The full offline suite passed **579 tests in 129.94 seconds**, with zero failure
 After adding staged developer verification, the focused mocked suite passed **143 tests in 49.39 seconds**. New cases verify both staged workflows, refusal to proceed when lookup or journal proof is missing, the normal smoke gates, and the isolation opt-in. Successful mocked evidence does not verify ServiceNow ACLs or the developer instance's write behaviour.
 
 The full offline regression suite passed **584 tests in 205.98 seconds**. No failures, skips or errors were reported. No live requests were made in this verification cycle.
+
+Following creation recovery and the in-place continuation change, the focused ServiceNow and workflow regression suite passed **147 tests in 41.90 seconds**. Mocked continuation preserved the original files and request IDs, avoided a second POST for the recovered incident, and reconciled a committed-but-timed-out work note without another PATCH. The live continuation has not been executed.
+
+After adding scoped journal-table confirmation, **151 focused offline tests passed in 53.19 seconds**. Coverage includes lifecycle notes, successful exact journal readback, missing and duplicate entries, HTTP 403, recovery without another mutation, and continuation from the already confirmed probe note. The historical failure report was retained and the revised continuation was not executed live.
+
+After the instance-managed priority correction, the complete offline suite passed **599 tests in 168.12 seconds**. Mocked recovery confirms the original classification intent, retains internal `P3` and remote `4`, and resumes without redispatch. Tests cover a restart after local confirmation, category and impact mismatches, an unexpected modification count, state disagreement, verified closure and the second case's security escalation. No live continuation was executed.

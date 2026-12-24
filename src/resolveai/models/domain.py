@@ -258,6 +258,7 @@ class RemoteUpdate(Model):
     desired: dict[str, str]
     expected: dict[str, str] = Field(default_factory=dict)
     digest: str
+    internal_priority: Priority | None = None
     verification_id: Identifier | None = None
     attempts: int = Field(default=0, ge=0)
     status: ReconciliationStatus = ReconciliationStatus.PENDING
