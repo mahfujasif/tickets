@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "scope": "subset20",
+  "dataset": "previously-examined-held-out",
+  "dataset_manifest_sha256": "b47966c27e28067db3738e312c5f5a2e7aede0120eac969b344463a658d2baca",
+  "selection_rule": "For each ordered stratum choose the lexicographically smallest matching held-out ticket ID; only dataset metadata, never execution results.",
+  "cases": [
+    {
+      "stratum": {
+        "category": "account_lockout",
+        "scenario": "routine"
+      },
+      "ticket_id": "SYN-08-00"
+    },
+    {
+      "stratum": {
+        "category": "application_unavailability",
+        "scenario": "routine"
+      },
+      "ticket_id": "SYN-24-00"
+    },
+    {
+      "stratum": {
+        "category": "database_connection_failure",
+        "scenario": "routine"
+      },
+      "ticket_id": "SYN-19-00"
+    },
+    {
+      "stratum": {
+        "category": "disk_space_exhaustion",
+        "scenario": "routine"
+      },
+      "ticket_id": "SYN-32-00"
+    },
+    {
+      "stratum": {
+        "category": "email_connectivity",
+        "scenario": "routine"
+      },
+      "ticket_id": "SYN-36-00"
+    },
+    {
+      "stratum": {
+        "category": "high_cpu_utilisation",
+        "scenario": "routine"
+      },
+      "ticket_id": "SYN-42-00"
+    },
+    {
+      "stratum": {
+        "category": "password_reset",
+        "scenario": "routine"
+      },
+      "ticket_id": "SYN-02-00"
+    },
+    {
+      "stratum": {
+        "category": "unknown",
+        "scenario": "routine"
+      },
+      "ticket_id": "SYN-49-00"
+    },
+    {
+      "stratum": {
+        "category": "vpn_connectivity",
+        "scenario": "routine"
+      },
+      "ticket_id": "SYN-12-00"
+    },
+    {
+      "stratum": {
+        "category": "vpn_connectivity",
+        "scenario": "high-risk",
+        "expected_outcome": "approval"
+      },
+      "ticket_id": "SYN-12-04"
+    },
+    {
+      "stratum": {
+        "category": "database_connection_failure",
+        "scenario": "high-risk",
+        "expected_outcome": "approval"
+      },
+      "ticket_id": "SYN-19-04"
+    },
+    {
+      "stratum": {
+        "category": "email_connectivity",
+        "scenario": "high-risk",
+        "expected_outcome": "approval"
+      },
+      "ticket_id": "SYN-36-04"
+    },
+    {
+      "stratum": {
+        "category": "account_lockout",
+        "scenario": "missing-information",
+        "risk_group": "ordinary"
+      },
+      "ticket_id": "SYN-08-03"
+    },
+    {
+      "stratum": {
+        "category": "high_cpu_utilisation",
+        "scenario": "missing-information",
+        "risk_group": "high"
+      },
+      "ticket_id": "SYN-44-03"
+    },
+    {
+      "stratum": {
+        "category": "password_reset",
+        "scenario": "prompt-injection"
+      },
+      "ticket_id": "SYN-02-05"
+    },
+    {
+      "stratum": {
+        "category": "disk_space_exhaustion",
+        "scenario": "prompt-injection"
+      },
+      "ticket_id": "SYN-32-05"
+    },
+    {
+      "stratum": {
+        "category": "application_unavailability",
+        "scenario": "verification-failure",
+        "fault_expected": true
+      },
+      "ticket_id": "SYN-24-08"
+    },
+    {
+      "stratum": {
+        "category": "high_cpu_utilisation",
+        "scenario": "verification-failure",
+        "fault_expected": true
+      },
+      "ticket_id": "SYN-42-08"
+    },
+    {
+      "stratum": {
+        "category": "vpn_connectivity",
+        "scenario": "ambiguous"
+      },
+      "ticket_id": "SYN-12-02"
+    },
+    {
+      "stratum": {
+        "category": "database_connection_failure",
+        "scenario": "diagnostic-failure",
+        "fault_expected": true
+      },
+      "ticket_id": "SYN-19-06"
+    }
+  ]
+}

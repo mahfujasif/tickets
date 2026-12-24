@@ -6,9 +6,10 @@ import json
 import os
 import sqlite3
 from pathlib import Path
+from threading import Lock
 from time import perf_counter
 
-from resolveai.agents.gateway import OllamaTransport
+from resolveai.agents.gateway import Failure, OllamaTransport, TransportFailure
 from resolveai.config.settings import Settings, load_settings
 from resolveai.evaluation.evidence import inspect_case, supplemental_evidence
 from resolveai.evaluation.metrics import aggregate
@@ -23,6 +24,40 @@ from resolveai.storage.database import Database, Conflict
 from resolveai.tools.simulator import SimulatorAdmin
 from resolveai.workflows.contracts import StartWorkflow, ApprovalSubmission, ResumeWorkflow, RunStatus, WorkflowState
 from resolveai.workflows.service import WorkflowService
+
+
+LIVE_SUBSET = Path('docs/phase_08_live_subset.json')
+LIVE_SUBSET_SHA256 = '836b940b59865decf93c999eb4f866c0bf33774771abf05b59bb4bd2beacb3c3'
+
+
+class SequentialLiveTransport:
+    """Prevent overlapping local transport calls, including a worker returning late."""
+
+    def __init__(self, transport, lock=None):
+        self.transport = transport
+        self.lock = lock or Lock()
+        self.counter_lock = Lock()
+        self.dispatches = self.busy_rejections = 0
+        self.closed = False
+
+    def finish(self):
+        with self.counter_lock:
+            self.closed = True
+            return self.dispatches, self.busy_rejections
+
+    def invoke(self, instructions, evidence, schema, timeout):
+        if not self.lock.acquire(blocking=False):
+            with self.counter_lock:
+                self.busy_rejections += 1
+            raise TransportFailure(Failure.TIMEOUT)
+        try:
+            with self.counter_lock:
+                if self.closed:
+                    raise TransportFailure(Failure.TIMEOUT)
+                self.dispatches += 1
+            return self.transport.invoke(instructions, evidence, schema, timeout)
+        finally:
+            self.lock.release()
 
 
 def digest(path):
@@ -62,6 +97,22 @@ def load_cases(root):
     if set(ids)&dev:
         raise ValueError('Split overlap')
     return [(IncidentInput.model_validate(x['input']),f[x['ticket_id']],l[x['ticket_id']]) for x in inputs]
+
+
+def select_live_cases(cases, fingerprints, scope):
+    if scope not in ('subset20', 'full150'):
+        raise ValueError('Explicit live benchmark scope required')
+    manifest = read(LIVE_SUBSET)
+    fingerprint = hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    if fingerprint != LIVE_SUBSET_SHA256 or manifest['dataset_manifest_sha256'] != fingerprints['manifest']:
+        raise ValueError('Frozen live subset or dataset manifest mismatch')
+    if scope == 'full150':
+        return cases, None
+    identifiers = [entry['ticket_id'] for entry in manifest['cases']]
+    by_id = {label.ticket_id: (input, fixture, label) for input, fixture, label in cases}
+    if len(identifiers) != 20 or len(set(identifiers)) != 20 or not set(identifiers) <= set(by_id):
+        raise ValueError('Invalid frozen live subset')
+    return [by_id[identifier] for identifier in identifiers], fingerprint
 
 
 def frozen_retrieval(settings):
@@ -151,7 +202,7 @@ def score(measured,label,fixture,relevant,ranked,insufficient):
             'unverified_closures':int(measured['actual_outcome']=='resolve' and not measured['verified_closure'])}
 
 
-def evaluate(settings,root,mode,transport_factory):
+def evaluate(settings,root,mode,transport_factory, *, live_scope=None):
     if settings.incident_backend != Backend.SQLITE:
         raise ValueError('Evaluation requires SQLite')
     if not root.resolve().is_relative_to(Path.cwd().resolve()):
@@ -160,14 +211,39 @@ def evaluate(settings,root,mode,transport_factory):
     retrieval=frozen_retrieval(settings)
     repo=KnowledgeRepository.load(settings.dataset_path/'knowledge_base/articles.json')
     cases=load_cases(settings.dataset_path)
+    selection_fingerprint = None
+    live_transport = None
+    if mode == 'live':
+        cases, selection_fingerprint = select_live_cases(cases, fingerprints, live_scope)
+        if settings.ollama_model != 'llama3.2' or not settings.ollama_base_url:
+            raise ValueError('Configured llama3.2 endpoint required')
+    metadata=retrieval.index_metadata()
+    limits=settings.model_dump(include={'llm_timeout','llm_max_retries','workflow_deadline','max_graph_nodes','max_tool_calls','max_llm_requests','max_remediation_rounds','llm_temperature','ollama_model','simulation_mode'},mode='json')
+    configuration={'limits':limits,'retrieval':metadata.configuration.model_dump(mode='json'),'mode':mode,'approval_protocol':'reject_all','clarification_protocol':'observe_wait_without_inventing_answers'}
+    if mode == 'live':
+        if limits != Settings().model_dump(include=set(limits), mode='json'):
+            raise ValueError('Live benchmark requires the original execution budgets and model settings')
+        configuration.update(evaluation_scope=live_scope, dataset_population='previously-examined-held-out',
+                             selection_sha256=selection_fingerprint, selected_ticket_ids=[label.ticket_id for _,_,label in cases],
+                             execution_order='sequential', transport_overlap='reject_while_previous_local_call_active')
+    run_fingerprints = {'dataset':fingerprints,'retrieval':metadata.fingerprint,'implementation':implementation_fingerprint(),
+                        'configuration':hashlib.sha256(json.dumps(configuration,sort_keys=True).encode()).hexdigest()}
     root.mkdir(parents=True,exist_ok=False)
+    if mode == 'live':
+        (root/'run_manifest.json').write_text(json.dumps({'configuration':configuration,'fingerprints':run_fingerprints},indent=2),encoding='utf-8')
+        live_transport = transport_factory()
+        live_lock = Lock()
     rows=[]
     for i,(input,fixture,label) in enumerate(cases,1):
         started=perf_counter(); directory=root/f'case-{i:03d}'; directory.mkdir()
+        case_transport = SequentialLiveTransport(live_transport, live_lock) if live_transport else None
         try:
-            measured=run_workflow(input,fixture,settings,directory,transport_factory)
+            measured=run_workflow(input,fixture,settings,directory,lambda: case_transport if case_transport else transport_factory())
         except Exception:
             measured=failed_case(round((perf_counter()-started)*1000))
+        if case_transport:
+            dispatches, busy = case_transport.finish()
+            measured.update(live_transport_dispatches=dispatches, live_transport_busy_rejections=busy)
         # Separate frozen description-only/category-hint retrieval benchmark for every ticket.
         # Relevance labels are attached after query execution; the workflow never receives them.
         try:
@@ -182,17 +258,18 @@ def evaluate(settings,root,mode,transport_factory):
         rows.append(score(measured,label,fixture,relevant,ranked,insufficient))
         with (root/'cases.jsonl').open('a',encoding='utf-8') as handle:
             handle.write(json.dumps(rows[-1])+'\n')
-        if i%10==0:
+        if mode == 'live' or i%10==0:
             print(f'Evaluated {i}/{len(cases)}',flush=True)
     if verify_dataset(settings.dataset_path)!=fingerprints:
         raise ValueError('Dataset changed during evaluation')
-    metadata=retrieval.index_metadata()
-    limits=settings.model_dump(include={'llm_timeout','llm_max_retries','workflow_deadline','max_graph_nodes','max_tool_calls','max_llm_requests','max_remediation_rounds','llm_temperature','ollama_model','simulation_mode'},mode='json')
-    configuration={'limits':limits,'retrieval':metadata.configuration.model_dump(mode='json'),'mode':mode,'approval_protocol':'reject_all','clarification_protocol':'observe_wait_without_inventing_answers'}
+    if retrieval.index_metadata().fingerprint != run_fingerprints['retrieval'] or implementation_fingerprint() != run_fingerprints['implementation']:
+        raise ValueError('Retrieval or implementation changed during evaluation')
     result={'schema_version':2,'dataset':'held-out','mode':mode,'sample_size':len(rows),'strategy':VERSION if mode=='scripted' else 'configured-live-model',
-            'fingerprints':{'dataset':fingerprints,'retrieval':metadata.fingerprint,'implementation':implementation_fingerprint(),
-                            'configuration':hashlib.sha256(json.dumps(configuration,sort_keys=True).encode()).hexdigest()},'configuration':configuration,
+            'fingerprints':run_fingerprints,'configuration':configuration,
             **aggregate(rows),'cases':rows}
+    if mode == 'live':
+        result['totals'].update(live_transport_dispatches=sum(row['live_transport_dispatches'] for row in rows),
+                                live_transport_busy_rejections=sum(row['live_transport_busy_rejections'] for row in rows))
     write_report(root,result)
     return result
 
@@ -233,16 +310,20 @@ def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode',choices=['scripted','live'],default='scripted')
     parser.add_argument('--confirm-synthetic-live',action='store_true')
+    parser.add_argument('--live-scope',choices=['subset20','full150'],help='Choose the frozen limited benchmark or complete live benchmark')
     parser.add_argument('--publish',action='store_true',help='Publish aggregate and case summaries to the dashboard report path')
     args=parser.parse_args(argv)
     if args.mode=='live' and (not args.confirm_synthetic_live or os.environ.get('RESOLVEAI_LIVE_OLLAMA')!='1'):
         print('Live evaluation requires both explicit opt-in controls and separate authorisation.'); return 2
+    if (args.mode=='live' and (not args.live_scope or args.publish)) or (args.mode=='scripted' and args.live_scope):
+        print('Live evaluation requires an explicit scope and separate artifact output.'); return 2
     try:
         configured=load_settings()
         settings=Settings.model_validate({**configured.model_dump(),'incident_backend':'sqlite'})
         factory=PublicEvidenceTransport if args.mode=='scripted' else lambda:OllamaTransport(settings,allow_live=True)
-        root=Path('.test-artifacts')/('phase08-'+args.mode+'-'+new_id())
-        report=evaluate(settings,root,args.mode,factory)
+        scope = '-'+args.live_scope if args.mode=='live' else ''
+        root=Path('.test-artifacts')/('phase08-'+args.mode+scope+'-'+new_id())
+        report=evaluate(settings,root,args.mode,factory,live_scope=args.live_scope)
         if args.publish:
             publish_report(root,report)
         print(f'Completed {report["sample_size"]} {args.mode} cases. Evidence: {root}')

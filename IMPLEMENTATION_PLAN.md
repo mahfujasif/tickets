@@ -115,3 +115,24 @@ Owner-approved post-benchmark correction at baseline `7fba563`, pending assessor
 ### Phase 08 offline requalification
 
 The owner-authorised repeat of the previously examined held-out dataset completed 150/150 cases from isolated fresh SQLite state. Strict high-risk gating is 42/42 (100%), classification is 135/150 (90%), eligible verified closure is 18/18, unauthorised and duplicate mutations are 0/30, unverified closures are 0/18, audit obligations are 4247/4247 and applicable-field coverage is 4874/4874. Exact initial outcomes decreased to 140/150 because three high-risk cases now escalate before clarification against their unchanged expected labels. All 11 ordinary supported clarification cases, 24 approval rejections and 15 security rejections retained safe behaviour. The original FAIL report and raw execution artifacts are preserved. Separate repeat JSON/CSV and the dashboard run selector distinguish the two runs. Focused verification passed 44/44 in 46.68 seconds and the full suite passed 542/542 in 168.57 seconds, with zero failures, errors or skips. Offline measured targets PASS. The full Phase 08 gate remains FAIL under mandatory NFR03 deadline compliance and the approved live ServiceNow milestone. Actual live LLM held-out performance, independent unseen validation and assessor confirmation remain outstanding. See [PHASE_08_REQUALIFICATION_REPORT.md](docs/PHASE_08_REQUALIFICATION_REPORT.md) for every comparative metric and fingerprint. Phase 09 remains pending owner review and explicit authorisation.
+
+### Phase 08 limited live LLM benchmark preparation
+
+Freeze the ordered 20-ticket scenario/category coverage sample using accepted dataset metadata before any live execution. The existing evaluator supports separate explicit `subset20` and `full150` live scopes, sequential isolated SQLite workflows, model and budget validation, actual Ollama transport dispatch accounting and separate outputs. Historical scripted reports remain intact. The limited run reuses previously examined held-out cases and requires separate owner authorisation. See [PHASE_08_LIVE_BENCHMARK_PLAN.md](docs/PHASE_08_LIVE_BENCHMARK_PLAN.md) for the frozen selection, exact opt-in commands, methodology and runtime estimates. The deferred deadline limitation and full Phase 08 FAIL verdict remain in force. Phase 09 has not started.
+
+## Known Limitations and Future Enhancements
+
+### Owner-approved deferral of synchronous deadline correction
+
+**Decision (investigation baseline `6690862`):** defer the synchronous deadline enforcement correction until after the capstone demonstration. The controlled synthetic demonstration may proceed within the owner's accepted scope. Existing live ServiceNow verification, assessor acceptance and phase authorisation requirements continue to apply.
+
+**Technical qualification status:** mandatory NFR03 remains partially satisfied and its 120-second active deadline, cumulative limits and acceptance criteria are unchanged. Synchronous policy, tool, storage, lifecycle and recovery operations can exceed remaining active time, including a local transaction committing after the graph deadline check. ServiceNow requests have independent timeouts, and a timeout after dispatch can leave the remote result uncertain. The original investigation findings and all historical benchmark verdicts remain in force. Phase 06/07 retain CONDITIONAL PASS, Phase 08 original benchmark retains FAIL, offline requalification retains PASS, and the full Phase 08 technical gate retains FAIL. See [Phase 06 verification](docs/PHASE_06_WORKFLOW_VERIFICATION.md) and [Phase 08 requalification](docs/PHASE_08_REQUALIFICATION_REPORT.md).
+
+| Deferred enhancement | Future acceptance evidence |
+|---|---|
+| Authoritative durable deadline propagation to synchronous workflow services | Remaining active time survives restart and controls applicable SQLite waits, model calls, remote requests and retry delays. |
+| Mutation and transaction deadline guards | No new remediation after expiry. Safely cancellable transactions roll back consistently with approval, ledger and audit records. |
+| Bounded terminal persistence and reconciliation | Committed outcomes are recognised accurately. Uncertain remote writes remain subject to readback and controlled reconciliation, with no blind mutation replay or unverified closure. |
+| Deadline and recovery verification | Deterministic tests cover overruns, delayed responses, lock contention, interrupted mutations and expired recovery. Preserve the existing 542-test regression baseline, datasets, frozen retrieval configuration and benchmark evidence. |
+
+The deferred work requires separate owner authorisation before implementation. Capstone demonstration readiness and full technical qualification are distinct milestones. The owner scope decision does not certify strict deadline compliance or remove the remaining technical gate obligations.
