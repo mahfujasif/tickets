@@ -47,6 +47,8 @@ Schedule after the adapter foundation and relevant workflow verification safegua
 
 Record sanitised HTTP status, operation, timing, synthetic record identifiers and observed outcome. Report blocked or unverified capabilities explicitly. No live tests were performed during the Phase 01 amendment. Assessment acceptance remains subject to assessor evaluation.
 
+The create-only synthetic end-to-end smoke is prepared with scripted reasoning, isolated SQLite state and the production adapter and workflow. Live execution awaits separate authorisation. Further LLM optimisation is deferred. See the [ServiceNow live verification plan](docs/SERVICENOW_LIVE_VERIFICATION.md) for the approved-scope prerequisites, commands, expected outcomes and recovery guidance.
+
 ## Phase 02 verification gate
 
 See [PHASE_02_VERIFICATION.md](docs/PHASE_02_VERIFICATION.md). 110 offline tests passed and pip check found no broken requirements. Dataset v2.0 has 50 curated technical lineages in 28 related groups, 45 state patterns and zero measured cross-split leakage. SQLite request digests, typed fixtures, scoped REST reconciliation and audit corrections are verified offline. Remaining non-blocking limitations are in the verification report. Phase 03 was explicitly authorised and completed.
