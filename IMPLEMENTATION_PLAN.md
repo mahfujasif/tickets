@@ -160,6 +160,10 @@ The final repeat on the frozen 20-ticket subset completed under live `llama3.2` 
 
 The owner accepted the final results and froze application development. The [final live report](docs/PHASE_08_FINAL_LIVE_BENCHMARK_REPORT.md), JSON and CSV are published separately, and Evaluation Analytics lists them alongside all three historical runs. Offline measured targets passed on the 150-case scripted requalification, and the approved two-case live ServiceNow smoke passed. The limited live LLM benchmark remains FAIL and full Phase 08 technical qualification remains FAIL, including partial NFR03 compliance. Future work includes development-only evidence and clarification improvements, independent unseen validation, full-dataset live testing, and restrictive ServiceNow integration permissions. Phase 09 remains pending explicit authorisation.
 
+### Phase 10.1 final project documentation
+
+The consolidated [final project report](docs/FINAL_PROJECT_REPORT.md) covers architecture, requirements traceability, actual verification outcomes, limitations and demonstrated value. The [Windows user guide](docs/USER_GUIDE.md) documents the seven Streamlit pages, offline operation and the approval boundaries for live Ollama and ServiceNow. This owner-authorised documentation deliverable uses the frozen application and existing evidence. It preserves the scripted requalification PASS, scoped live ServiceNow PASS, final limited live LLM FAIL and full Phase 08 FAIL under partial NFR03 compliance. Further phases and application changes remain subject to separate approval.
+
 ## Known Limitations and Future Enhancements
 
 ### Owner-approved deferral of synchronous deadline correction

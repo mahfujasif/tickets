@@ -4,6 +4,13 @@ Apexon Agentic AI Advance CP06 — IT / Ticket Auto-Resolution Agent.
 
 Phase 08 implements held-out evaluation and benchmarking using the seven-page Phase 07 Streamlit operations dashboard on the accepted Phase 06 persistent LangGraph workflow. The owner-run Phase 06 live requalification passed 4/4. Phase 07 quality gate: **CONDITIONAL PASS** (520 offline tests). The original Phase 08 scripted benchmark finished 150/150 and missed its strict high-risk routing target. Scripted requalification met the measured targets, and the scoped live ServiceNow smoke passed 2/2. The full Phase 08 quality gate remains **FAIL** under mandatory NFR03. Phase 09 awaits explicit authorisation.
 
+## Documentation index
+
+- [Final project report](docs/FINAL_PROJECT_REPORT.md) — architecture, evidence, traceability and qualification limits.
+- [Windows user guide](docs/USER_GUIDE.md) — setup, the seven dashboard pages and approved execution modes.
+- [Requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [implementation plan](IMPLEMENTATION_PLAN.md).
+- [Final live benchmark](docs/PHASE_08_FINAL_LIVE_BENCHMARK_REPORT.md), [offline requalification](docs/PHASE_08_REQUALIFICATION_REPORT.md) and [ServiceNow verification](docs/SERVICENOW_LIVE_VERIFICATION.md).
+
 ## Local setup
 
 Use the existing Windows virtual environment. The direct dependency inventory in requirements.txt records locally verified versions. The repository root package entry point and pytest source path allow imports without network installation or manual PYTHONPATH.
