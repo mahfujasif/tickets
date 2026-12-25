@@ -286,16 +286,19 @@ def evaluation(service):
         'Original benchmark': 'docs/phase_08_evaluation_results.json',
         'Offline requalification': 'docs/phase_08_requalification_results.json',
         'Limited live benchmark': 'docs/phase_08_live_benchmark_results.json',
+        'Final live benchmark': 'docs/phase_08_final_live_benchmark_results.json',
     }
     run = st.selectbox('Benchmark run', list(reports))
-    if run == 'Limited live benchmark':
+    live_run = run in ('Limited live benchmark', 'Final live benchmark')
+    if live_run:
+        st.caption('Final repeat of the frozen live subset.' if run == 'Final live benchmark' else 'Original limited live run, retained for comparison.')
         st.caption('Actual Ollama responses on 20 previously examined held-out synthetic tickets. Full-dataset live qualification and independent unseen validation remain outstanding.')
     elif run == 'Offline requalification':
         st.caption('Requalification of a previously examined held-out dataset after the approved routing correction. This repeat does not establish independent unseen validation.')
     else:
         st.caption('Original historical benchmark, retained with its original FAIL verdict and scoring.')
     aggregate = benchmark_summary(read_json(reports[run]))
-    if run == 'Limited live benchmark' and (
+    if live_run and (
         getattr(aggregate, 'mode', None) != 'live' or aggregate.sample_size != 20
         or aggregate.configuration.get('evaluation_scope') != 'subset20'
         or aggregate.configuration.get('dataset_population') != 'previously-examined-held-out'
@@ -306,6 +309,9 @@ def evaluation(service):
             st.info(f'{run} | {aggregate.mode.upper()} | Held-out synthetic dataset | {aggregate.sample_size} cases')
             if aggregate.mode == 'live':
                 st.caption('Synchronous deadline enforcement remains partially satisfied under NFR03.')
+                missed_targets = [m.name.replace('_', ' ') for m in aggregate.metrics if m.met is False]
+                if missed_targets:
+                    st.warning('Limited live benchmark targets missed: ' + ', '.join(missed_targets) + '.')
                 metric_grid({'Live transport dispatches': aggregate.totals.get('live_transport_dispatches'),
                              'Tool calls': aggregate.totals.get('tool_calls'),
                              'Local overlap rejections': aggregate.totals.get('live_transport_busy_rejections')})

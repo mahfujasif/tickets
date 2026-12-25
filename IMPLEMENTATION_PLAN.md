@@ -154,6 +154,12 @@ Development regressions cover complete evidence for routine and critical CPU cas
 
 Focused agent and evidence checks passed **95 tests in 15.37 seconds**. The complete offline suite passed **608 tests in 150.96 seconds** using `.venv\Scripts\python.exe -m pytest -q --tb=short`. No live LLM or ServiceNow requests were made.
 
+### Phase 08 final live benchmark and application freeze
+
+The final repeat on the frozen 20-ticket subset completed under live `llama3.2` at baseline `131ce1f`. Compared with the original live run, eligible verified closure increased from 1/5 to 3/5, expected approval reach from 1/3 to 2/3, and workflow retrieval coverage from 9/20 to 16/20. Classification remained 16/20 and strict high-risk routing 4/4. Both reached approvals were safely rejected. No unauthorised or duplicate mutations or unverified closures were recorded. Declared audit coverage was 597/598. Classification, eligible resolution and audit targets remain unmet.
+
+The owner accepted the final results and froze application development. The [final live report](docs/PHASE_08_FINAL_LIVE_BENCHMARK_REPORT.md), JSON and CSV are published separately, and Evaluation Analytics lists them alongside all three historical runs. Offline measured targets passed on the 150-case scripted requalification, and the approved two-case live ServiceNow smoke passed. The limited live LLM benchmark remains FAIL and full Phase 08 technical qualification remains FAIL, including partial NFR03 compliance. Future work includes development-only evidence and clarification improvements, independent unseen validation, full-dataset live testing, and restrictive ServiceNow integration permissions. Phase 09 remains pending explicit authorisation.
+
 ## Known Limitations and Future Enhancements
 
 ### Owner-approved deferral of synchronous deadline correction

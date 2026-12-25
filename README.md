@@ -311,6 +311,14 @@ The 20-case synthetic subset is frozen by category and scenario metadata before 
 
 ## Known Limitations and Future Enhancements
 
+### Final benchmark and application freeze
+
+Application development is frozen. In **Evaluation Analytics → Benchmark run**, select **Final live benchmark** to view the retained repeat on the original 20-ticket subset alongside the original scripted, offline requalification and original limited live results.
+
+The final live run improved eligible verified autonomous resolution from 1/5 to 3/5 and workflow retrieval coverage from 9/20 to 16/20. Classification remained 16/20. High-risk routing passed 4/4, both reached approvals were safely rejected, and there were no unauthorised mutations, duplicate mutations or unverified closures. Classification, resolution and declared audit coverage (597/598) missed their targets. The final limited live benchmark and full Phase 08 technical gate remain **FAIL**. The offline scripted requalification passed its measured targets, and the separate two-case scripted live ServiceNow integration smoke passed. [Final live report and evidence](docs/PHASE_08_FINAL_LIVE_BENCHMARK_REPORT.md)
+
+Future work includes development-only improvements to diagnostic evidence interpretation and clarification, independent unseen validation, full-dataset live LLM qualification and a dedicated ServiceNow integration account with restrictive ACLs. The successful scoped ServiceNow test supports the capstone demonstration. Production permissions and other lifecycle routes need separate qualification. [ServiceNow verification](docs/SERVICENOW_LIVE_VERIFICATION.md)
+
 ### Synchronous deadline enforcement and demonstration scope
 
 **Project-owner scope decision (investigation baseline `6690862`).** The synchronous deadline enforcement correction is deferred until after the capstone demonstration. The owner accepts the documented limitation for the controlled synthetic demonstration scope. Demonstration readiness is supported by the offline requalification and retained live workflow and ServiceNow smoke evidence. Assessor acceptance remains outstanding.
